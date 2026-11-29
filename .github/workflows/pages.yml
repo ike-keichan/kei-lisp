@@ -1,9 +1,27 @@
 name: Deploy Pages
 
+# The site documents the latest *released* version, not the tip of main:
+# main is the development branch and may contain unreleased changes, while
+# users install the package from npm. So this builds from the latest
+# `v<version>` tag.
+#
+# Runs after the Release workflow finishes, so a new tag exists by the time
+# the site is built, and the site never goes live for a version whose release
+# failed. Pushes that release nothing rebuild the same released version.
+#
+# To publish from another ref (for example a docs-only fix on main), run this
+# workflow manually and set the `ref` input.
 on:
-  push:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
     branches: [main]
   workflow_dispatch:
+    inputs:
+      ref:
+        description: Branch, tag, or commit to build. Leave empty for the latest release tag.
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -20,9 +38,30 @@ concurrency:
 jobs:
   build:
     name: Build API docs
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     steps:
+      - name: Find the ref to build
+        id: target
+        env:
+          INPUT_REF: ${{ inputs.ref }}
+        run: |
+          if [ -n "$INPUT_REF" ]; then
+            ref="$INPUT_REF"
+          else
+            ref=$(git ls-remote --tags --refs --sort=-v:refname \
+              "https://github.com/${GITHUB_REPOSITORY}.git" 'v*' |
+              head -n 1 | sed 's#.*refs/tags/##')
+          fi
+          if [ -z "$ref" ]; then
+            echo "No release tag found." >&2
+            exit 1
+          fi
+          echo "Building from $ref"
+          echo "ref=$ref" >> "$GITHUB_OUTPUT"
       - uses: actions/checkout@v7
+        with:
+          ref: ${{ steps.target.outputs.ref }}
       - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
