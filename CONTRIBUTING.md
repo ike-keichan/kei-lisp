@@ -166,7 +166,18 @@ or open a draft PR and the maintainer will guide you.
 5. **Pass all checks** (`pnpm typecheck && pnpm check && pnpm test && pnpm build`).
 6. **Commit messages** should follow the existing style:
    `<type>: <description>` (e.g. `fix:`, `feat:`, `docs:`, `test:`,
-   `refactor:`, `chore:`).
+   `refactor:`, `chore:`). Dependency updates also carry a scope, which
+   tells whether the change reaches users:
+
+   | Prefix             | Used for                                 | Needs a release |
+   | ------------------ | ---------------------------------------- | --------------- |
+   | `fix(deps):`       | Runtime dependencies                     | Yes (patch)     |
+   | `chore(deps-dev):` | Development dependencies                 | No              |
+   | `chore(deps):`     | GitHub Actions and other tooling updates | No              |
+
+   Dependabot applies these prefixes automatically (see
+   [`.github/dependabot.yml`](./.github/dependabot.yml)).
+
 7. **Fill in the PR template** (auto-loaded from
    [`.github/PULL_REQUEST_TEMPLATE.md`](./.github/PULL_REQUEST_TEMPLATE.md)).
 
@@ -179,6 +190,31 @@ exists, and if not, runs build → check → test → `pnpm publish
 --provenance --access public` → creates the `v<version>` tag → creates
 a GitHub Release with auto-generated notes. If the tag already exists
 the workflow is a no-op, so it is safe to re-trigger.
+
+### When to release
+
+`main` is the development branch, so it may be ahead of the latest
+release. The released versions are the `v<version>` tags, and users
+install the package from npm, not from `main`.
+
+- **Changes that reach users** (`feat:`, `fix:`, including `fix(deps):`)
+  need a release. Record them under `## [Unreleased]` in `CHANGELOG.md`
+  when they land, and bump the version when you release.
+- **Changes that do not reach users** (`chore:`, `test:`, `docs:`,
+  `chore(deps-dev):`, `chore(deps):`) do not need a release of their
+  own. They accumulate on `main` and ship with the next release.
+
+### Documentation site
+
+The site on GitHub Pages (API docs) is built from the latest
+`v<version>` tag, not from the tip of `main`, so it always describes the
+version users can install. The
+[`Deploy Pages` workflow](./.github/workflows/pages.yml) runs after each
+`Release` run and rebuilds the site from that tag.
+
+To publish from another ref before the next release (for example a
+docs-only fix on `main`), run the workflow manually from the Actions tab
+and set its `ref` input.
 
 ### Maintainer steps
 
