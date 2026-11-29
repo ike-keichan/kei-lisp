@@ -6,6 +6,12 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # 実行用の更新は fix(deps)、開発用の更新は chore(deps-dev) にする。
+    # fix は「使う人に届く変更で、リリースが要る」、chore は「届かない変更で、リリースは要らない」を表す。
+    commit-message:
+      prefix: fix
+      prefix-development: chore
+      include: scope
     ignore:
       # TypeScript 7 は、typescript-eslint が対応するまで見送る（peer は typescript <6.1.0）
       - dependency-name: typescript
@@ -28,6 +34,10 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # GitHub Actions の更新は、使う人に届かないので chore(deps) にする。
+    commit-message:
+      prefix: chore
+      include: scope
     groups:
       github-actions:
         patterns:
