@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.2] - 2026-11-29
+
+### Changed
+
+- **Internal cleanup only; no behavior changes.** The source was adjusted
+  to satisfy newer lint rules, and the bundle is now built with tsdown
+  0.23 (previously 0.22). The public API and the interpreter's behavior
+  are unchanged: the v3.0.1 test suite passes against this version
+  without modification.
+
 ## [3.0.1] - 2026-07-06
 
 ### Security
