@@ -204,6 +204,18 @@ install the package from npm, not from `main`.
   `chore(deps-dev):`, `chore(deps):`) do not need a release of their
   own. They accumulate on `main` and ship with the next release.
 
+### Documentation site
+
+The site on GitHub Pages (API docs) is built from the latest
+`v<version>` tag, not from the tip of `main`, so it always describes the
+version users can install. The
+[`Deploy Pages` workflow](./.github/workflows/pages.yml) runs after each
+`Release` run and rebuilds the site from that tag.
+
+To publish from another ref before the next release (for example a
+docs-only fix on `main`), run the workflow manually from the Actions tab
+and set its `ref` input.
+
 ### Maintainer steps
 
 #### Minor / major release
