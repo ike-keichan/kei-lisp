@@ -216,7 +216,8 @@ first change that needs a release lands.
 A dependency or tooling update can change the published files even when
 its commit is a `chore` — a new bundler version, or a lint rule that
 rewrites source. So the workflow also builds the package at the latest tag
-and at `main` and compares the output:
+and at `main` and compares the published files (the entries of `files`
+in `package.json`):
 
 - If the published files changed and **no** `feat` / `fix` is waiting, it
   opens a patch-release pull request (version bump and changelog entry).

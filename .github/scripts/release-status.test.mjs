@@ -8,6 +8,7 @@ import {
   bumpFor,
   classify,
   hashDirectory,
+  hashPublishedFiles,
   insertChangelogEntry,
   nextVersion,
   notificationFor,
@@ -241,4 +242,43 @@ test('hashDirectory changes with file contents and names, and is stable otherwis
   assert.equal(hashDirectory(make({ 'sub/x.js': 'b', 'index.js': 'a' })), base);
   assert.notEqual(hashDirectory(make({ 'index.js': 'a!', 'sub/x.js': 'b' })), base);
   assert.notEqual(hashDirectory(make({ 'main.js': 'a', 'sub/x.js': 'b' })), base);
+});
+
+test('hashPublishedFiles covers every entry of files in package.json', () => {
+  const make = (files) => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'release-status-'));
+    for (const [name, content] of Object.entries(files)) {
+      mkdirSync(path.dirname(path.join(directory, name)), { recursive: true });
+      writeFileSync(path.join(directory, name), content);
+    }
+    return directory;
+  };
+  const manifest = JSON.stringify({ files: ['dist/', 'lisp/'] });
+
+  const base = hashPublishedFiles(
+    make({ 'package.json': manifest, 'dist/index.js': 'a', 'lisp/x.lisp': 'b', 'README.md': 'c' }),
+  );
+  assert.equal(
+    hashPublishedFiles(
+      make({
+        'package.json': manifest,
+        'dist/index.js': 'a',
+        'lisp/x.lisp': 'b',
+        'README.md': 'd',
+      }),
+    ),
+    base,
+  );
+  assert.notEqual(
+    hashPublishedFiles(
+      make({
+        'package.json': manifest,
+        'dist/index.js': 'a',
+        'lisp/x.lisp': 'b!',
+        'README.md': 'c',
+      }),
+    ),
+    base,
+  );
+  assert.throws(() => hashPublishedFiles(make({ 'package.json': '{}' })));
 });

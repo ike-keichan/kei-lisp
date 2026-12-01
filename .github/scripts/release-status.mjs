@@ -114,7 +114,9 @@ export const nextVersion = (version, bump) => {
 
 /** Reads the state stored in the tracking issue body. */
 export const parseState = (body) => {
-  const match = new RegExp(String.raw`<!-- ${STATE_MARKER}: (?<json>\{.*?\}) -->`, 'u').exec(body ?? '');
+  const match = new RegExp(String.raw`<!-- ${STATE_MARKER}: (?<json>\{.*?\}) -->`, 'u').exec(
+    body ?? '',
+  );
   if (match === null) {
     return null;
   }
@@ -305,6 +307,27 @@ export const hashDirectory = (directory) => {
   return hash.digest('hex');
 };
 
+/**
+ * Returns a hash of everything a package publishes: the entries of `files`
+ * in its `package.json` (directories and single files; no glob patterns).
+ */
+export const hashPublishedFiles = (directory) => {
+  const { files } = JSON.parse(readFileSync(path.join(directory, 'package.json'), 'utf8'));
+  if (!Array.isArray(files) || files.length === 0) {
+    throw new Error('package.json has no "files" list to compare.');
+  }
+
+  const hash = createHash('sha256');
+  for (const entry of files.map((file) => file.replace(/\/+$/u, '')).toSorted()) {
+    const target = path.join(directory, entry);
+    hash.update(entry);
+    hash.update('\0');
+    hash.update(statSync(target).isDirectory() ? hashDirectory(target) : readFileSync(target));
+    hash.update('\0');
+  }
+  return hash.digest('hex');
+};
+
 // ---------------------------------------------------------------------------
 // Everything below talks to git, pnpm, or GitHub.
 
@@ -336,11 +359,11 @@ const commitsSince = (tag) => {
     });
 };
 
-/** Builds the package in a directory and returns the hash of its `dist/`. */
+/** Builds the package in a directory and returns the hash of what it publishes. */
 const buildAndHash = (directory) => {
   run('pnpm', ['install', '--frozen-lockfile'], { cwd: directory, stdio: 'inherit' });
   run('pnpm', ['build'], { cwd: directory, stdio: 'inherit' });
-  return hashDirectory(path.join(directory, 'dist'));
+  return hashPublishedFiles(directory);
 };
 
 const artifactChangedSince = (tag, workDirectory) => {
@@ -460,7 +483,7 @@ const releasePullRequestBody = ({ version, previousTag, commits }) =>
     '',
     `v${version} をリリースします。このプルリクエストは、自動で作られました（\`.github/workflows/release-status.yml\`）。`,
     '',
-    `\`${previousTag}\` のあとに入った変更は、どれも「リリースが要らない変更」ですが、公開されるファイル（\`dist/\`）が変わっていたため、パッチのリリースとします。`,
+    `\`${previousTag}\` のあとに入った変更は、どれも「リリースが要らない変更」ですが、公開されるファイルが変わっていたため、パッチのリリースとします。`,
     '',
     '含まれる変更:',
     '',
