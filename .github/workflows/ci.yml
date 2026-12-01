@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main, 'v*']
+  # Started by release-status.yml for the release pull requests it opens:
+  # pull requests opened with the workflow token do not trigger workflows.
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}

@@ -204,6 +204,29 @@ install the package from npm, not from `main`.
   `chore(deps-dev):`, `chore(deps):`) do not need a release of their
   own. They accumulate on `main` and ship with the next release.
 
+### Release status
+
+The [`Release status` workflow](./.github/workflows/release-status.yml)
+keeps one pinned issue, labeled `release-status`, up to date after every
+push to `main`. It lists the commits since the latest release, split into
+those that need a release and those that do not, and suggests the next
+version. It comments on the issue (which notifies the maintainer) when the
+first change that needs a release lands.
+
+A dependency or tooling update can change the published files even when
+its commit is a `chore` — a new bundler version, or a lint rule that
+rewrites source. So the workflow also builds the package at the latest tag
+and at `main` and compares the output:
+
+- If the published files changed and **no** `feat` / `fix` is waiting, it
+  opens a patch-release pull request (version bump and changelog entry).
+  Review it and merge it to publish.
+- If the published files changed and a `feat` / `fix` **is** waiting, it
+  only notes this on the issue, so the maintainer decides when to release.
+
+Pull requests opened by the workflow do not trigger CI on their own, so
+the workflow starts `CI` and `CodeQL` on the release branch itself.
+
 ### Documentation site
 
 The site on GitHub Pages (API docs) is built from the latest
