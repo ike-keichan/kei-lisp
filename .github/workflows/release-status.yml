@@ -1,0 +1,49 @@
+name: Release status
+
+# Keeps a tracking issue up to date with what is waiting to be released, and
+# opens a patch-release pull request when only dependency or tooling changes
+# altered the published files. See .github/scripts/release-status.mjs.
+#
+# Runs after the Release workflow finishes rather than on the push itself, so
+# that right after a release the new tag already exists and the issue resets
+# to "nothing to release".
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write # push the release branch
+  pull-requests: write # open the release pull request
+  issues: write # update the tracking issue
+  actions: write # start CI and CodeQL on the release branch
+
+concurrency:
+  group: release-status
+  cancel-in-progress: true
+
+jobs:
+  status:
+    name: Update release status
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0 # tags and history are needed to list unreleased commits
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .node-version
+          cache: 'pnpm'
+      - name: Test the script
+        run: node --test .github/scripts/release-status.test.mjs
+      - name: Update the tracking issue and open a release pull request if needed
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          RELEASE_COMMIT_MESSAGE: 'chore: v{version} にバージョンを更新し CHANGELOG を整理'
+          RELEASE_PULL_REQUEST_TITLE: 'Release v{version}'
+        run: node .github/scripts/release-status.mjs
