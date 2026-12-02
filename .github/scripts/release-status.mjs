@@ -153,6 +153,13 @@ export const notificationFor = (previous, current) => {
 
 const commitLine = (commit) => `- ${commit.subject} (\`${commit.hash.slice(0, 7)}\`)`;
 
+/**
+ * Renders the tracking issue title: the version the next release would get.
+ * With nothing that needs a release yet, that is the next patch version.
+ */
+export const renderTitle = (status) =>
+  `v${nextVersion(status.version, status.classification.bump ?? 'patch')} のリリース`;
+
 /** Renders the tracking issue body. */
 export const renderStatus = (status) => {
   const { tag, version, classification, artifactChanged, releasePullRequest } = status;
@@ -430,9 +437,9 @@ const createGitHubClient = (token, repository) => {
         'Creating the issue',
       );
     },
-    async updateIssue(number, body) {
+    async updateIssue(number, title, body) {
       return expectOk(
-        await request('PATCH', `${repo}/issues/${number}`, { body }),
+        await request('PATCH', `${repo}/issues/${number}`, { title, body }),
         'Updating the issue',
       );
     },
@@ -640,8 +647,10 @@ const main = async () => {
   }
 
   const status = { tag, version, classification, artifactChanged, releasePullRequest };
+  const title = renderTitle(status);
   const body = renderStatus(status);
   if (dryRun) {
+    console.log(`[dry-run] Tracking issue title: ${title}`);
     console.log('[dry-run] Tracking issue body:\n');
     console.log(body);
     return;
@@ -653,12 +662,12 @@ const main = async () => {
   const current = parseState(body);
   let number = issue?.number;
   if (issue === null) {
-    const created = await github.createIssue('次のリリースの状況', body);
+    const created = await github.createIssue(title, body);
     number = created.number;
     await github.pinIssue(created.node_id);
     console.log(`Created tracking issue #${number}`);
   } else {
-    await github.updateIssue(number, body);
+    await github.updateIssue(number, title, body);
     console.log(`Updated tracking issue #${number}`);
   }
 

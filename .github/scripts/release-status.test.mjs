@@ -16,6 +16,7 @@ import {
   parseSubject,
   renderNotification,
   renderStatus,
+  renderTitle,
 } from './release-status.mjs';
 
 const commit = (subject, body = '') => ({ hash: 'a'.repeat(40), subject, body });
@@ -281,4 +282,15 @@ test('hashPublishedFiles covers every entry of files in package.json', () => {
     base,
   );
   assert.throws(() => hashPublishedFiles(make({ 'package.json': '{}' })));
+});
+
+test('renderTitle names the version the next release would get', () => {
+  const title = (commits) =>
+    renderTitle({ version: '3.0.2', classification: classify(commits.map((s) => commit(s))) });
+
+  assert.equal(title([]), 'v3.0.3 のリリース');
+  assert.equal(title(['chore(deps-dev): bump tsdown']), 'v3.0.3 のリリース');
+  assert.equal(title(['fix(deps): bump x', 'chore: tidy']), 'v3.0.3 のリリース');
+  assert.equal(title(['fix: append', 'feat: add &rest']), 'v3.1.0 のリリース');
+  assert.equal(title(['feat!: drop Node 22']), 'v4.0.0 のリリース');
 });
