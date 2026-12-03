@@ -225,6 +225,13 @@ in `package.json`):
 - If the published files changed and a `feat` / `fix` **is** waiting, it
   only notes this on the issue, so the maintainer decides when to release.
 
+The issue is titled after the version the next release would get
+(`vX.Y.Z のリリース`), and each release has its own issue. A release pull
+request opened by the workflow says `Closes #<issue>`, which links the two
+under "Development" and closes the issue when the release is merged; the
+next run then opens the issue for the following version. When you write a
+release pull request by hand, add the same `Closes #<issue>` line.
+
 Pull requests opened by the workflow do not trigger CI on their own, so
 the workflow starts `CI` and `CodeQL` on the release branch itself.
 
