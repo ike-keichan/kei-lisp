@@ -163,6 +163,7 @@ export const renderTitle = (status) =>
 /** Renders the tracking issue body. */
 export const renderStatus = (status) => {
   const { tag, version, classification, artifactChanged, releasePullRequest } = status;
+  const issueNumber = status.issueNumber ?? null;
   const { needed, other, bump } = classification;
   const state = {
     tag,
@@ -186,6 +187,11 @@ export const renderStatus = (status) => {
       `リリースが要る変更が ${needed.length} 件あります。次の版の目安は **v${nextVersion(version, bump)}**（${bump}）です。`,
       'リリースするときは、`CHANGELOG.md` の `Unreleased` の内容を新しい版の欄に移し、`package.json` のバージョンを上げたプルリクエストを取り込みます。',
     );
+    if (issueNumber !== null) {
+      lines.push(
+        `そのプルリクエストの本文に \`Closes #${issueNumber}\` と書くと、この Issue につながり、取り込んだときに閉じられます。`,
+      );
+    }
     if (artifactChanged) {
       lines.push(
         '',
@@ -456,6 +462,23 @@ const createGitHubClient = (token, repository) => {
         variables: { id: nodeId },
       });
     },
+    async unpinClosedStatusIssues() {
+      // A released version's issue is closed by its release pull request.
+      // Unpinning is a convenience; a failure must not fail the run.
+      const result = await request(
+        'GET',
+        `${repo}/issues?labels=${STATUS_LABEL}&state=closed&per_page=5`,
+      );
+      if (!result.ok) {
+        return;
+      }
+      for (const issue of result.data.filter((item) => item.pull_request === undefined)) {
+        await request('POST', '/graphql', {
+          query: 'mutation ($id: ID!) { unpinIssue(input: { issueId: $id }) { issue { id } } }',
+          variables: { id: issue.node_id },
+        });
+      }
+    },
     async findPullRequest(branch) {
       const owner = repository.split('/', 1)[0];
       const pulls = expectOk(
@@ -484,7 +507,12 @@ const createGitHubClient = (token, repository) => {
 
 const remoteBranchExists = (branch) => git('ls-remote', '--heads', 'origin', branch) !== '';
 
-const releasePullRequestBody = ({ version, previousTag, commits }) =>
+/**
+ * Renders the release pull request body. `Closes #<issue>` links the pull
+ * request to the tracking issue (shown under "Development"), and closes the
+ * issue when the release is merged.
+ */
+export const releasePullRequestBody = ({ version, previousTag, commits, issueNumber }) =>
   [
     '## Summary',
     '',
@@ -517,7 +545,7 @@ const releasePullRequestBody = ({ version, previousTag, commits }) =>
     '',
     '## Related issues / PRs',
     '',
-    'None',
+    issueNumber === null || issueNumber === undefined ? 'None' : `Closes #${issueNumber}`,
     '',
   ].join('\n');
 
@@ -530,6 +558,7 @@ const openReleasePullRequest = async (github, context) => {
     defaultBranch,
     commitMessage,
     pullRequestTitle,
+    issueNumber,
     dryRun,
   } = context;
   const branch = `release/v${version}`;
@@ -584,7 +613,7 @@ const openReleasePullRequest = async (github, context) => {
     pullRequestTitle.replaceAll('{version}', version),
     branch,
     defaultBranch,
-    releasePullRequestBody({ version, previousTag, commits }),
+    releasePullRequestBody({ version, previousTag, commits, issueNumber }),
   );
   // Pull requests opened with the workflow token do not start other
   // workflows, so the checks are started explicitly.
@@ -632,6 +661,24 @@ const main = async () => {
 
   const github =
     dryRun && (token === undefined || token === '') ? null : createGitHubClient(token, repository);
+  // The tracking issue comes first, so that a release pull request can link
+  // to it.
+  let issue = null;
+  let number = null;
+  if (!dryRun) {
+    await github.ensureLabel();
+    issue = await github.findStatusIssue();
+    number = issue?.number ?? null;
+    if (issue === null) {
+      const initial = { tag, version, classification, artifactChanged, releasePullRequest: null };
+      const created = await github.createIssue(renderTitle(initial), renderStatus(initial));
+      number = created.number;
+      await github.unpinClosedStatusIssues();
+      await github.pinIssue(created.node_id);
+      console.log(`Created tracking issue #${number}`);
+    }
+  }
+
   let releasePullRequest = null;
   if (artifactChanged && classification.needed.length === 0) {
     releasePullRequest = await openReleasePullRequest(github, {
@@ -642,11 +689,19 @@ const main = async () => {
       defaultBranch: process.env.DEFAULT_BRANCH ?? 'main',
       commitMessage: process.env.RELEASE_COMMIT_MESSAGE ?? 'release: v{version}',
       pullRequestTitle: process.env.RELEASE_PULL_REQUEST_TITLE ?? 'release: v{version}',
+      issueNumber: number,
       dryRun,
     });
   }
 
-  const status = { tag, version, classification, artifactChanged, releasePullRequest };
+  const status = {
+    tag,
+    version,
+    classification,
+    artifactChanged,
+    releasePullRequest,
+    issueNumber: number,
+  };
   const title = renderTitle(status);
   const body = renderStatus(status);
   if (dryRun) {
@@ -656,20 +711,10 @@ const main = async () => {
     return;
   }
 
-  await github.ensureLabel();
-  const issue = await github.findStatusIssue();
   const previous = parseState(issue?.body);
   const current = parseState(body);
-  let number = issue?.number;
-  if (issue === null) {
-    const created = await github.createIssue(title, body);
-    number = created.number;
-    await github.pinIssue(created.node_id);
-    console.log(`Created tracking issue #${number}`);
-  } else {
-    await github.updateIssue(number, title, body);
-    console.log(`Updated tracking issue #${number}`);
-  }
+  await github.updateIssue(number, title, body);
+  console.log(`Updated tracking issue #${number}`);
 
   const notification = notificationFor(previous, current);
   if (notification !== null) {

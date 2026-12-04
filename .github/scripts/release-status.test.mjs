@@ -14,6 +14,7 @@ import {
   notificationFor,
   parseState,
   parseSubject,
+  releasePullRequestBody,
   renderNotification,
   renderStatus,
   renderTitle,
@@ -293,4 +294,32 @@ test('renderTitle names the version the next release would get', () => {
   assert.equal(title(['fix(deps): bump x', 'chore: tidy']), 'v3.0.3 のリリース');
   assert.equal(title(['fix: append', 'feat: add &rest']), 'v3.1.0 のリリース');
   assert.equal(title(['feat!: drop Node 22']), 'v4.0.0 のリリース');
+});
+
+test('releasePullRequestBody links the tracking issue so that merging closes it', () => {
+  const context = { version: '3.0.3', previousTag: 'v3.0.2', commits: [commit('chore: tidy')] };
+
+  assert.ok(
+    releasePullRequestBody({ ...context, issueNumber: 97 }).includes(
+      '## Related issues / PRs\n\nCloses #97\n',
+    ),
+  );
+  assert.ok(
+    releasePullRequestBody({ ...context, issueNumber: null }).includes(
+      '## Related issues / PRs\n\nNone\n',
+    ),
+  );
+});
+
+test('renderStatus tells how to link a hand-written release pull request', () => {
+  const status = {
+    tag: 'v3.0.2',
+    version: '3.0.2',
+    classification: classify([commit('fix: append ignores the third argument')]),
+    artifactChanged: false,
+    releasePullRequest: null,
+  };
+
+  assert.ok(renderStatus({ ...status, issueNumber: 97 }).includes('`Closes #97`'));
+  assert.ok(!renderStatus(status).includes('Closes #'));
 });
