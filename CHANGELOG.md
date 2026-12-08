@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.0.3] - 2026-12-08
+
+### Changed
+
+- **Dependency and tooling updates only; no intended behavior changes.**
+  The published files differ from v3.0.2 because of these changes:
+
+  <!-- cspell:disable -->
+
+  - chore(deps-dev): bump the dev-dependencies group with 6 updates (#101)
+  - ci: 自動で作るリリースのプルリクエストを、状況の Issue に Development でつなぐ (#100)
+  - ci: リリースの状況の Issue の題を、次のバージョンを入れた「vX.Y.Z のリリース」にする (#99)
+  - ci: リリースの状況の判定で、公開されるファイルを package.json の files から読む (#98)
+  - ci: 次のリリースの状況を Issue にまとめ、公開されるファイルが変わったときにリリースのプルリクエストを作る (#96)
+
+  <!-- cspell:enable -->
+
 ## [3.0.2] - 2026-11-29
 
 ### Changed
