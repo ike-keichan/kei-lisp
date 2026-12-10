@@ -118,7 +118,7 @@ export class LispInterpreter extends Object {
   }
 
   /**
-   * Builds the root environment table by pre-registering every built-in symbol and the small set of bootstrap lambdas (append / butlast / nthcdr / reverse).
+   * Builds the root environment table by pre-registering every built-in symbol and the small set of bootstrap lambdas (butlast / nthcdr).
    * @return the freshly initialized root environment
    */
   initializeTable(): Table {
@@ -130,6 +130,7 @@ export class LispInterpreter extends Object {
       'abs',
       'add',
       'and',
+      'append',
       'apply',
       'aref',
       'assoc',
@@ -228,6 +229,7 @@ export class LispInterpreter extends Object {
       'reduce',
       'remove',
       'remove-if',
+      'reverse',
       'round',
       'rplaca',
       'remhash',
@@ -287,12 +289,6 @@ export class LispInterpreter extends Object {
     let aString: string;
     let aCons: Cons;
     aString =
-      '(lambda (list1 list2) (cond ((null (listp list1)) nil) ((null (listp list2)) nil) ((null list1) list2) (t (cons (car list1) (append (cdr list1) list2)))))';
-    aCons = Cons.parse(aString) as Cons;
-    aCons.last().setCdr(new Cons(aTable, Cons.nil));
-    aTable.set(InterpretedSymbol.of('append'), aCons);
-
-    aString =
       '(lambda (l n) (cond ((<= (length l) n) nil) (t (cons (car l) (butlast (cdr l) n)))))';
     aCons = Cons.parse(aString) as Cons;
     aCons.last().setCdr(new Cons(aTable, Cons.nil));
@@ -303,12 +299,6 @@ export class LispInterpreter extends Object {
     aCons = Cons.parse(aString) as Cons;
     aCons.last().setCdr(new Cons(aTable, Cons.nil));
     aTable.set(InterpretedSymbol.of('nthcdr'), aCons);
-
-    aString =
-      "(lambda (l) (cond ((null (listp l)) l) ((null l) '()) (t (append (reverse (cdr l)) (list (car l))))))";
-    aCons = Cons.parse(aString) as Cons;
-    aCons.last().setCdr(new Cons(aTable, Cons.nil));
-    aTable.set(InterpretedSymbol.of('reverse'), aCons);
 
     aTable.set(InterpretedSymbol.of('t'), InterpretedSymbol.of('t'));
 

@@ -18,6 +18,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   collects the remaining arguments. Unsupported lambda-list keywords
   (`&key`, `&aux`, `&body`, ...) and malformed `&optional` / `&rest`
   sections signal an error at definition time. (#88)
+- **`append` takes any number of lists.** It was defined with two
+  parameters, so `(append '(1) '(2) '(3))` answered `(1 2)`: the third and
+  later arguments were dropped without an error. `(append)` now answers
+  `nil` instead of signaling "sizes do not match." (#91)
+- **`reverse` and `append` no longer exhaust the call stack on long lists.**
+  Both recursed once per element, so a list of about 900 elements or more
+  failed with "Maximum call stack size exceeded". They are now built-in
+  functions that run iteratively. (#92)
 
 ## [3.0.2] - 2026-11-29
 

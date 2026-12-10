@@ -88,12 +88,19 @@ nil
 
 ### append
 
-**(append L1 L2)**
-Functions to answer the combined list of L1 and L2.
+**(append L1 L2 ... Ln)**
+Function to answer the list that combines L1, L2 ... and Ln in order. Takes
+any number of lists; `(append)` answers `nil`. The lists are not modified:
+every list but the last is copied, and the last one is shared with the
+result. Answers `nil` when an argument is not a list.
 
 ```
 >> (append '(a b c) '(d e f))
 (a b c d e f)
+>> (append '(1) '(2) '(3))
+(1 2 3)
+>> (append '(1) nil '(3))
+(1 3)
 ```
 
 ### aref
@@ -1773,7 +1780,8 @@ nil
 ### reverse
 
 **(reverse L)**
-Function to answer the list of list L inverse order.
+Function to answer a new list holding the elements of list L in inverse
+order. L is not modified, and nested lists are kept as they are.
 
 ```
 >> (reverse '(a b c))

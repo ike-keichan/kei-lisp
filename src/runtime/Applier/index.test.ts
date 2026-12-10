@@ -11,6 +11,10 @@ const evalStr = (src: string): string => {
   return Cons.toString(interpreter.evalString(src));
 };
 
+// A quoted list literal of 5000 integers (0 to 4999): long enough to exhaust
+// the call stack when a built-in recurses once per element.
+const LONG_LIST = `(quote (${Array.from({ length: 5000 }, (_, index) => index).join(' ')}))`;
+
 const newApplier = (): Applier => new Applier(new Table(), new StreamManager(), 0);
 
 describe('Applier', () => {
@@ -91,6 +95,70 @@ describe('Applier', () => {
 
     it('returns 0 when the dividend is divisible', () => {
       expect(evalStr('(mod 10 5)')).toBe('0');
+    });
+  });
+
+  describe('append', () => {
+    it('concatenates two lists', () => {
+      expect(evalStr("(append '(a b c) '(d e f))")).toBe('(a b c d e f)');
+    });
+
+    it('concatenates three or more lists', () => {
+      expect(evalStr("(append '(1) '(2) '(3))")).toBe('(1 2 3)');
+      expect(evalStr("(append '(1) '(2) '(3) '(4))")).toBe('(1 2 3 4)');
+    });
+
+    it('skips empty lists', () => {
+      expect(evalStr("(append '(1) nil '(3))")).toBe('(1 3)');
+      expect(evalStr("(append nil '(1 2))")).toBe('(1 2)');
+      expect(evalStr("(append '(1 2) nil)")).toBe('(1 2)');
+    });
+
+    it('returns nil without arguments and the list itself with one argument', () => {
+      expect(evalStr('(append)')).toBe('nil');
+      expect(evalStr("(append '(1 2))")).toBe('(1 2)');
+    });
+
+    it('returns nil when an argument is not a list', () => {
+      expect(evalStr("(append 1 '(2))")).toBe('nil');
+      expect(evalStr("(append '(1) 2)")).toBe('nil');
+    });
+
+    it('does not modify its arguments', () => {
+      expect(evalStr("(setq a '(1 2)) (setq b '(3)) (append a b) (list a b)")).toBe('((1 2) (3))');
+    });
+
+    it('can be passed to apply and reduce', () => {
+      expect(evalStr("(apply 'append '((1) (2) (3)))")).toBe('(1 2 3)');
+      expect(evalStr("(reduce 'append '((1) (2) (3)) nil)")).toBe('(1 2 3)');
+    });
+
+    it('handles a long first list without exhausting the call stack', () => {
+      expect(evalStr(`(length (append ${LONG_LIST} '(a)))`)).toBe('5001');
+    });
+  });
+
+  describe('reverse', () => {
+    it('reverses a list without descending into nested lists', () => {
+      expect(evalStr("(reverse '(a b c))")).toBe('(c b a)');
+      expect(evalStr("(reverse '(1 (2 (3 4) (5) (6 7) 8) 9))")).toBe('(9 (2 (3 4) (5) (6 7) 8) 1)');
+    });
+
+    it('returns nil for the empty list and a non-list as it is', () => {
+      expect(evalStr('(reverse nil)')).toBe('nil');
+      expect(evalStr('(reverse 5)')).toBe('5');
+    });
+
+    it('does not modify its argument', () => {
+      expect(evalStr("(setq a '(1 2 3)) (reverse a) a")).toBe('(1 2 3)');
+    });
+
+    it('can be passed to mapcar', () => {
+      expect(evalStr("(mapcar 'reverse '((1 2) (3 4)))")).toBe('((2 1) (4 3))');
+    });
+
+    it('handles a long list without exhausting the call stack', () => {
+      expect(evalStr(`(car (reverse ${LONG_LIST}))`)).toBe('4999');
     });
   });
 
