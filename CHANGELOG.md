@@ -9,6 +9,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- **`&optional` and `&rest` now work in lambda lists.** `defun`, `lambda`,
+  and `defmacro` bound `&optional` / `&rest` as ordinary parameter names, so
+  `(defun f (x &optional (y 2)) (+ x y))` failed with "sizes do not match."
+  on `(f 1)` and `(defun g (&rest xs) xs)` returned `2` for `(g 1 2 3)`.
+  They now follow Common Lisp: omitted optional parameters take their
+  default (or `nil`), with an optional supplied-p variable, and `&rest`
+  collects the remaining arguments. Unsupported lambda-list keywords
+  (`&key`, `&aux`, `&body`, ...) and malformed `&optional` / `&rest`
+  sections signal an error at definition time. (#88)
 - **`rem`.** Answers the remainder of truncating division, whose sign
   follows the dividend, as in Common Lisp. (#67)
 
@@ -22,15 +31,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
-- **`&optional` and `&rest` now work in lambda lists.** `defun`, `lambda`,
-  and `defmacro` bound `&optional` / `&rest` as ordinary parameter names, so
-  `(defun f (x &optional (y 2)) (+ x y))` failed with "sizes do not match."
-  on `(f 1)` and `(defun g (&rest xs) xs)` returned `2` for `(g 1 2 3)`.
-  They now follow Common Lisp: omitted optional parameters take their
-  default (or `nil`), with an optional supplied-p variable, and `&rest`
-  collects the remaining arguments. Unsupported lambda-list keywords
-  (`&key`, `&aux`, `&body`, ...) and malformed `&optional` / `&rest`
-  sections signal an error at definition time. (#88)
 - **`append` takes any number of lists.** It was defined with two
   parameters, so `(append '(1) '(2) '(3))` answered `(1 2)`: the third and
   later arguments were dropped without an error. `(append)` now answers
