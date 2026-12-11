@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-11
+
 ### Added
 
 - **`&optional` and `&rest` now work in lambda lists.** `defun`, `lambda`,
@@ -28,6 +30,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   zero like Common Lisp's `rem` (Common Lisp's `mod` rounds toward negative
   infinity). The behavior itself is unchanged; changing it would be a
   breaking change. (#67)
+- **Dependency updates.** Built with these updates:
+
+  <!-- cspell:disable -->
+
+  - chore(deps-dev): bump the dev-dependencies group with 6 updates (#101)
+
+  <!-- cspell:enable -->
 
 ### Fixed
 

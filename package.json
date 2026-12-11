@@ -1,6 +1,6 @@
 {
   "name": "kei-lisp",
-  "version": "3.0.2",
+  "version": "3.1.0",
   "description": "A Lisp interpreter implemented in TypeScript",
   "author": "Keisuke Ikeda",
   "license": "MIT",
