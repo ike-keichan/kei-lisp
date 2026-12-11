@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.1.0] - 2026-12-11
+
+### Changed
+
+- **Dependency updates.** Built with these updates:
+
+  <!-- cspell:disable -->
+
+  - chore(deps-dev): bump the dev-dependencies group with 6 updates (#101)
+
+  <!-- cspell:enable -->
+
 ### Fixed
 
 - **`&optional` and `&rest` now work in lambda lists.** `defun`, `lambda`,
