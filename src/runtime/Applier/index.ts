@@ -295,6 +295,7 @@ export class Applier extends Object {
         ['random', 'random'],
         ['rationalp', 'rational_'],
         ['read-from-string', 'readFromString'],
+        ['rem', 'rem'],
         ['remhash', 'remhash'],
         ['reduce', 'reduce'],
         ['remove', 'remove'],
@@ -1764,6 +1765,36 @@ export class Applier extends Object {
     const value = table.get(key);
 
     return value ?? fallback;
+  }
+
+  /**
+   * Implementation of the Lisp `rem` function. Returns the remainder of
+   * truncating division, whose sign follows the dividend, as in Common Lisp.
+   * @param args the argument Cons containing the dividend and the divisors
+   * @return the remainder
+   */
+  rem(args: Cons): LispValue {
+    let result = args.car;
+    if (!Cons.isNumber(result)) {
+      throw new EvalError(cannotApply('rem', result));
+    }
+
+    try {
+      for (let rest = args.cdr; Cons.isCons(rest); rest = rest.cdr) {
+        const each = rest.car;
+        if (!Cons.isNumber(each)) {
+          throw new EvalError(cannotApply('rem', each));
+        }
+        result = Numeric.mod(result, each);
+      }
+    } catch (error) {
+      if (error instanceof RangeError) {
+        throw new EvalError(error.message);
+      }
+      throw error;
+    }
+
+    return result;
   }
 
   /**

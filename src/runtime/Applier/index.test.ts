@@ -88,6 +88,32 @@ describe('Applier', () => {
     });
   });
 
+  describe('rem', () => {
+    it('returns the remainder', () => {
+      expect(evalStr('(rem 10 3)')).toBe('1');
+      expect(evalStr('(rem 10 5)')).toBe('0');
+    });
+
+    it('takes the sign of the dividend, as in Common Lisp', () => {
+      expect(evalStr('(rem -1 8)')).toBe('-1');
+      expect(evalStr('(rem 1 -8)')).toBe('1');
+      expect(evalStr('(rem -7 2)')).toBe('-1');
+    });
+
+    it('applies each further divisor in turn', () => {
+      expect(evalStr('(rem 100 43 8)')).toBe('6');
+    });
+
+    it('signals an error for a non-number', () => {
+      expect(() => evalStr('(rem "a" 2)')).toThrow('Can not apply "rem" to "a"');
+      expect(() => evalStr('(rem 5 "b")')).toThrow('Can not apply "rem" to "b"');
+    });
+
+    it('signals an error when dividing by zero', () => {
+      expect(() => evalStr('(rem 5 0)')).toThrow('division by zero');
+    });
+  });
+
   describe('mod', () => {
     it('returns the remainder', () => {
       expect(evalStr('(mod 10 3)')).toBe('1');

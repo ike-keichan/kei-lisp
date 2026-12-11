@@ -226,6 +226,7 @@ export class LispInterpreter extends Object {
       'random',
       'rationalp',
       'read-from-string',
+      'rem',
       'reduce',
       'remove',
       'remove-if',
