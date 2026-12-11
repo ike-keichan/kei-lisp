@@ -208,7 +208,7 @@ node --experimental-strip-types examples/exit-handling.ts
 
 | Category             | Symbols                                                                                                                            |
 | -------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| Arithmetic           | `+`, `-`, `*`, `/`, `mod`, `abs`, `expt`, `sqrt`, `floor`, `ceiling`, `round`, `truncate`, `min`, `max`, `1+`, `1-`, ...           |
+| Arithmetic           | `+`, `-`, `*`, `/`, `mod`, `rem`, `abs`, `expt`, `sqrt`, `floor`, `ceiling`, `round`, `truncate`, `min`, `max`, `1+`, `1-`, ...    |
 | Comparison / logic   | `=`, `==`, `<`, `<=`, `>`, `>=`, `and`, `or`, `not`                                                                                |
 | Predicates           | `numberp`, `integerp`, `floatp`, `rationalp`, `consp`, `listp`, `stringp`, `symbolp`, `null`, `eq`, `equal`, `zerop`, ...          |
 | Lists                | `car`, `cdr`, `cons`, `list`, `length`, `nth`, `append`, `reverse`, `assoc`, `member`, `mapcar`, `find`, `position`, `remove`, ... |

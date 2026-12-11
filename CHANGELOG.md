@@ -9,8 +9,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [3.1.0] - 2026-12-11
 
+### Added
+
+- **`rem`.** Answers the remainder of truncating division, whose sign
+  follows the dividend, as in Common Lisp. (#67)
+
 ### Changed
 
+- **Docs: `nth` and `mod` are marked as kei-lisp specific behavior.** `nth`
+  counts from 1 (Common Lisp counts from 0), and `mod` truncates toward
+  zero like Common Lisp's `rem` (Common Lisp's `mod` rounds toward negative
+  infinity). The behavior itself is unchanged; changing it would be a
+  breaking change. (#67)
 - **Dependency updates.** Built with these updates:
 
   <!-- cspell:disable -->

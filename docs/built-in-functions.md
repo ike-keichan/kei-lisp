@@ -4,7 +4,7 @@ Reference for all built-in functions, special forms, and operators in kei-lisp.
 
 Entries are organized into the following categories:
 
-- [Arithmetic](#arithmetic) — `+`, `-`, `*`, `/`, `//`, `mod`, `abs`, `exp`, `expt`, `sqrt`, `sin`, `cos`, `tan`, `round`, `truncate`, `floor`, `ceiling`, `min`, `max`, `1+`, `1-`, `random`, `pi`, `napier`
+- [Arithmetic](#arithmetic) — `+`, `-`, `*`, `/`, `//`, `mod`, `rem`, `abs`, `exp`, `expt`, `sqrt`, `sin`, `cos`, `tan`, `round`, `truncate`, `floor`, `ceiling`, `min`, `max`, `1+`, `1-`, `random`, `pi`, `napier`
 - [Comparison](#comparison) — `=`, `==`, `~=`, `~~`, `<`, `<=`, `>`, `>=`
 - [Logic](#logic) — `and`, `or`, `not`
 - [Predicates](#predicates) — `atom`, `consp`, `listp`, `numberp`, `integerp`, `floatp`, `rationalp`, `stringp`, `symbolp`, `characterp`, `null`, `eq`, `equal`, `neq`, `nequal`, `evenp`, `oddp`, `zerop`, `plusp`, `minusp`
@@ -1287,11 +1287,19 @@ nil
 **(mod X1 X2 ... Xn)**
 Function to answer the excess of X1 divide by X2 ... and Xn.
 
+**(kei-lisp specific behavior)** Common Lisp's `mod` rounds the quotient
+toward negative infinity, so its result takes the sign of the divisor
+(`(mod -1 8)` is `7`). kei-lisp's `mod` truncates the quotient toward zero,
+so its result takes the sign of the dividend: it behaves like Common Lisp's
+[rem](#rem). The two agree when both operands have the same sign.
+
 ```
 >> (mod 1000 3)
 1
 >> (mod 100 43 8)
 6
+>> (mod -1 8)
+-1
 ```
 
 ### multiply
@@ -1391,6 +1399,11 @@ t
 
 **(nth X L)**
 Function to answer the X-th element of the list L.
+
+**(kei-lisp specific behavior)** Common Lisp's `nth` counts from 0
+(`(nth 0 L)` is the first element). kei-lisp's `nth` counts from 1, and
+answers `nil` for 0 or for an index past the end. For a zero-based index,
+use [elt](#elt).
 
 ```
 >> (nth 2 '(a b c d e f g h i j))
@@ -1758,6 +1771,22 @@ run it.
 (+ 1 2)
 >> (eval (read-from-string "(+ 1 2)"))
 3
+```
+
+### rem
+
+**(rem X1 X2 ... Xn)**
+Function to answer the remainder of X1 divided by X2 ... and Xn, truncating
+the quotient toward zero as in Common Lisp. The result takes the sign of
+the dividend. In kei-lisp, [mod](#mod) currently answers the same value.
+
+```
+>> (rem 10 3)
+1
+>> (rem -1 8)
+-1
+>> (rem 1 -8)
+1
 ```
 
 ### remhash
