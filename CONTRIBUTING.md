@@ -209,31 +209,50 @@ install the package from npm, not from `main`.
 The [`Release status` workflow](./.github/workflows/release-status.yml)
 keeps one pinned issue, labeled `release-status`, up to date after every
 push to `main`. It lists the commits since the latest release, split into
-those that need a release and those that do not, and suggests the next
-version. It comments on the issue (which notifies the maintainer) when the
-first change that needs a release lands.
+those that need a release and those that do not, and names the next
+version.
 
 A dependency or tooling update can change the published files even when
 its commit is a `chore` — a new bundler version, or a lint rule that
 rewrites source. So the workflow also builds the package at the latest tag
 and at `main` and compares the published files (the entries of `files`
-in `package.json`):
+in `package.json`).
 
-- If the published files changed and **no** `feat` / `fix` is waiting, it
-  opens a patch-release pull request (version bump and changelog entry).
-  Review it and merge it to publish.
-- If the published files changed and a `feat` / `fix` **is** waiting, it
-  only notes this on the issue, so the maintainer decides when to release.
+The next version is the largest bump among the waiting `feat` / `fix`
+commits, or a patch when only the published files changed. Whenever there
+is something to release, the workflow keeps **one release pull request**
+for that version (branch `release/v<version>`):
+
+- **Opens** it with the version bump and the changelog: what is under
+  `Unreleased` moves into the new version's section, and dependency
+  updates that changed the published files are listed.
+- **Updates** it after every later push to `main`, as long as the next
+  version stays the same. The branch gets a new commit on top (it is never
+  force-pushed), and the title and body are rewritten.
+- **Closes** it, deletes its branch, and opens a new one when the next
+  version changes — for example when a `feat` lands while a patch release
+  is open. It also closes it when nothing is left to release.
+
+Review the pull request (the changelog section in particular) and
+squash-merge it to publish. The maintainer is notified by a comment on the
+issue when a release pull request is opened, not each time it is updated.
+Do not push your own commits to a release branch: the next update rebuilds
+its two files from `main`. Record changes under `Unreleased` in the pull
+request that makes them instead.
+
+If a `release/v<version>` branch exists without an open pull request (for
+example after closing the pull request by hand), the workflow leaves it
+alone and says so on the issue. Delete the branch to let it start again.
 
 The issue is titled after the version the next release would get
-(`vX.Y.Z のリリース`), and each release has its own issue. A release pull
-request opened by the workflow says `Closes #<issue>`, which links the two
-under "Development" and closes the issue when the release is merged; the
-next run then opens the issue for the following version. When you write a
-release pull request by hand, add the same `Closes #<issue>` line.
+(`vX.Y.Z のリリース`), and each release has its own issue. The release pull
+request says `Closes #<issue>`, which links the two under "Development"
+and closes the issue when the release is merged; the next run then opens
+the issue for the following version.
 
 Pull requests opened by the workflow do not trigger CI on their own, so
-the workflow starts `CI` and `CodeQL` on the release branch itself.
+the workflow starts `CI` and `CodeQL` on the release branch itself,
+after opening it and after each update.
 
 ### Documentation site
 

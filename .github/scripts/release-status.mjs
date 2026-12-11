@@ -1,5 +1,5 @@
-// Tracks what is waiting to be released, and opens a release pull request when
-// only dependency or tooling changes altered the published files.
+// Tracks what is waiting to be released, and keeps a release pull request in
+// step with it.
 //
 // Run by .github/workflows/release-status.yml on every push to main:
 //
@@ -9,10 +9,13 @@
 //      published files, because a dev-dependency update (a bundler, a lint
 //      rule that rewrites source) can change what is published even though
 //      its commit says `chore`.
-//   3. Writes the result to a single tracking issue, and comments on it (which
-//      notifies the owner) when a release becomes worth considering.
-//   4. If the published files changed and no feat / fix is waiting, opens a
-//      patch-release pull request. Merging it publishes the release.
+//   3. Works out the next version: the largest bump among the feat / fix
+//      commits, or a patch when only the published files changed.
+//   4. Keeps one release pull request for that version: opens it, updates it
+//      on every later push, and closes it (opening another) when the next
+//      version changes. Merging it publishes the release.
+//   5. Writes the result to a single tracking issue, and comments on it (which
+//      notifies the owner) when a release pull request is opened.
 //
 // Uses only Node.js built-ins. `--dry-run` prints what would be done.
 
@@ -25,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 
 export const STATUS_LABEL = 'release-status';
 export const STATE_MARKER = 'release-status-state';
+export const RELEASE_BRANCH_PREFIX = 'release/v';
 
 const BUMP_ORDER = ['patch', 'minor', 'major'];
 
@@ -128,45 +132,74 @@ export const parseState = (body) => {
 };
 
 /**
- * Decides whether the owner should be notified: only when something new is
- * waiting, not on every push.
+ * Returns the version the next release would get, or null when there is
+ * nothing to release. A feat / fix decides the bump; a change in the published
+ * files alone calls for a patch.
+ */
+export const releaseVersion = (version, classification, artifactChanged) => {
+  const bump = classification.bump ?? (artifactChanged ? 'patch' : null);
+  return bump === null ? null : nextVersion(version, bump);
+};
+
+/** Returns the branch a release pull request for a version lives on. */
+export const releaseBranch = (version) => `${RELEASE_BRANCH_PREFIX}${version}`;
+
+/**
+ * Sorts the open release pull requests into the one for the wanted version
+ * (kept and updated) and the ones for any other version (closed). With no
+ * wanted version, every open release pull request is stale.
+ */
+export const planReleasePullRequests = (openPullRequests, version) => {
+  const wanted = version === null ? null : releaseBranch(version);
+  const releases = openPullRequests.filter((pullRequest) =>
+    pullRequest.head.ref.startsWith(RELEASE_BRANCH_PREFIX),
+  );
+
+  return {
+    current: releases.find((pullRequest) => pullRequest.head.ref === wanted) ?? null,
+    stale: releases.filter((pullRequest) => pullRequest.head.ref !== wanted),
+  };
+};
+
+/**
+ * Decides whether the owner should be notified: when a release pull request
+ * is opened (not each time it is updated), or when a release is waiting but
+ * no pull request could be opened for it.
  */
 export const notificationFor = (previous, current) => {
-  const sameRelease = previous !== null && previous.tag === current.tag;
-  const previousNeeded = sameRelease ? previous.needed : 0;
-  const previousArtifactChanged = sameRelease ? previous.artifactChanged : false;
-
-  if (
-    current.releasePullRequest !== null &&
-    (!sameRelease || previous.releasePullRequest === null)
-  ) {
-    return 'release-pull-request';
+  if (current.releasePullRequest !== null) {
+    return previous?.releasePullRequest === current.releasePullRequest
+      ? null
+      : 'release-pull-request';
   }
-  if (current.needed > 0 && previousNeeded === 0) {
-    return 'needed';
+  if (current.version === null) {
+    return null;
   }
-  if (current.artifactChanged && !previousArtifactChanged && current.needed > 0) {
-    return 'artifact-changed';
-  }
-  return null;
+  const waitedBefore =
+    previous !== null && previous.tag === current.tag && (previous.version ?? null) !== null;
+  return waitedBefore && previous.releasePullRequest === null ? null : 'no-pull-request';
 };
 
 const commitLine = (commit) => `- ${commit.subject} (\`${commit.hash.slice(0, 7)}\`)`;
 
 /**
  * Renders the tracking issue title: the version the next release would get.
- * With nothing that needs a release yet, that is the next patch version.
+ * With nothing to release yet, that is the next patch version.
  */
 export const renderTitle = (status) =>
-  `v${nextVersion(status.version, status.classification.bump ?? 'patch')} のリリース`;
+  `v${
+    releaseVersion(status.version, status.classification, status.artifactChanged) ??
+    nextVersion(status.version, 'patch')
+  } のリリース`;
 
 /** Renders the tracking issue body. */
 export const renderStatus = (status) => {
   const { tag, version, classification, artifactChanged, releasePullRequest } = status;
-  const issueNumber = status.issueNumber ?? null;
   const { needed, other, bump } = classification;
+  const next = releaseVersion(version, classification, artifactChanged);
   const state = {
     tag,
+    version: next,
     needed: needed.length,
     artifactChanged,
     releasePullRequest: releasePullRequest?.number ?? null,
@@ -181,40 +214,33 @@ export const renderStatus = (status) => {
   ];
 
   lines.push('', '## いまリリースすると');
-  if (needed.length > 0) {
-    lines.push(
-      '',
-      `リリースが要る変更が ${needed.length} 件あります。次の版の目安は **v${nextVersion(version, bump)}**（${bump}）です。`,
-      'リリースするときは、`CHANGELOG.md` の `Unreleased` の内容を新しい版の欄に移し、`package.json` のバージョンを上げたプルリクエストを取り込みます。',
-    );
-    if (issueNumber !== null) {
-      lines.push(
-        `そのプルリクエストの本文に \`Closes #${issueNumber}\` と書くと、この Issue につながり、取り込んだときに閉じられます。`,
-      );
-    }
-    if (artifactChanged) {
-      lines.push(
-        '',
-        '依存パッケージや道具の更新によって、公開されるファイルも変わっています。この分も、一緒に公開されます。',
-      );
-    }
-  } else if (releasePullRequest !== null) {
-    lines.push(
-      '',
-      `依存パッケージや道具の更新によって、公開されるファイルが \`${tag}\` から変わりました。`,
-      `パッチのリリースのプルリクエストを作ってあります: #${releasePullRequest.number}`,
-      '取り込むと、公開されます。',
-    );
-  } else if (artifactChanged) {
-    lines.push(
-      '',
-      `公開されるファイルが \`${tag}\` から変わっています。リリースのプルリクエストは、作られていません（同じ名前のブランチが残っている、などの理由）。`,
-    );
-  } else {
+  if (next === null) {
     lines.push(
       '',
       'リリースするものは、ありません。公開されるファイルは、最新のリリースと同じです。',
     );
+  } else {
+    lines.push(
+      '',
+      needed.length > 0
+        ? `リリースが要る変更が ${needed.length} 件あります。次の版は **v${next}**（${bump}）です。`
+        : `依存パッケージや道具の更新によって、公開されるファイルが \`${tag}\` から変わりました。次の版は **v${next}**（patch）です。`,
+    );
+    if (needed.length > 0 && artifactChanged && other.length > 0) {
+      lines.push('リリースが要らない変更も、一緒に公開されます。');
+    }
+    lines.push(
+      '',
+      releasePullRequest === null
+        ? `リリースのプルリクエストは、作られていません。\`${releaseBranch(next)}\` というブランチが、プルリクエストのないまま残っています。そのブランチを消すと、次に \`main\` に変更が入ったときに、作られます。`
+        : `リリースのプルリクエスト: #${releasePullRequest.number}`,
+    );
+    if (releasePullRequest !== null) {
+      lines.push(
+        '`main` に変更が入るたびに、同じ内容に更新されます。次の版が変わったときは、閉じて、新しい版のものを作り直します。',
+        '中身を確かめて、取り込むと、公開されます。',
+      );
+    }
   }
 
   lines.push('', `## リリースが要る変更（${needed.length} 件）`, '');
@@ -239,15 +265,13 @@ export const renderStatus = (status) => {
 /** Renders the comment that notifies the owner. */
 export const renderNotification = (kind, status, owner) => {
   const mention = `@${owner}`;
+  const next = releaseVersion(status.version, status.classification, status.artifactChanged);
   switch (kind) {
     case 'release-pull-request': {
-      return `${mention} 依存パッケージや道具の更新で、公開されるファイルが変わりました。パッチのリリースのプルリクエスト #${status.releasePullRequest.number} を作りました。取り込むと、公開されます。`;
+      return `${mention} v${next} のリリースのプルリクエスト #${status.releasePullRequest.number} を作りました。中身を確かめて、取り込むと、公開されます。`;
     }
-    case 'needed': {
-      return `${mention} リリースが要る変更が、\`main\` に入りました（${status.classification.needed.length} 件）。リリースできる状態です。内容は、この Issue の本文を見てください。`;
-    }
-    case 'artifact-changed': {
-      return `${mention} 依存パッケージや道具の更新で、公開されるファイルが変わりました。リリースを待っている変更があるので、プルリクエストは自動では作っていません。あわせて、リリースを検討してください。`;
+    case 'no-pull-request': {
+      return `${mention} v${next} としてリリースできる変更がありますが、リリースのプルリクエストは作れませんでした。理由は、この Issue の本文を見てください。`;
     }
     default: {
       throw new Error(`Unsupported notification: ${kind}`);
@@ -255,36 +279,116 @@ export const renderNotification = (kind, status, owner) => {
   }
 };
 
+const CHANGELOG_SECTIONS = ['Added', 'Changed', 'Deprecated', 'Removed', 'Fixed', 'Security'];
+
+const isDependencyUpdate = (commit) =>
+  (parseSubject(commit.subject)?.scope ?? '').startsWith('deps');
+
+/** Wraps list items so that the spell checker skips package names. */
+const unchecked = (items, indent = '') => [
+  `${indent}<!-- cspell:disable -->`,
+  '',
+  ...items.map((item) => `${indent}- ${item}`),
+  '',
+  `${indent}<!-- cspell:enable -->`,
+];
+
 /**
- * Inserts a release section right after `## [Unreleased]`, and keeps the
- * comparison links at the bottom up to date when the changelog has them.
+ * Adds an entry to a section of a release's notes (`### Changed`, ...),
+ * creating the section in the Keep a Changelog order when it is missing.
  */
-export const insertChangelogEntry = (
-  changelog,
-  { version, previousTag, date, commits, repository },
-) => {
+const addToSection = (notes, section, entry) => {
+  const heading = new RegExp(String.raw`^### ${section}[ \t]*$`, 'mu').exec(notes);
+  if (heading === null) {
+    const later = CHANGELOG_SECTIONS.slice(CHANGELOG_SECTIONS.indexOf(section) + 1);
+    const following = new RegExp(String.raw`^### (?:${later.join('|')})[ \t]*$`, 'mu').exec(notes);
+    const block = `### ${section}\n\n${entry}`;
+    if (following === null) {
+      return notes === '' ? block : `${notes}\n\n${block}`;
+    }
+    return `${notes.slice(0, following.index)}${block}\n\n${notes.slice(following.index)}`;
+  }
+
+  const rest = notes.slice(heading.index + heading[0].length);
+  const next = /^### /mu.exec(rest);
+  const end = next === null ? notes.length : heading.index + heading[0].length + next.index;
+  return `${notes.slice(0, end).trimEnd()}\n${entry}${next === null ? '' : `\n\n${notes.slice(end)}`}`;
+};
+
+/**
+ * Writes the notes of a release: what was recorded under `## [Unreleased]`,
+ * plus what only the commits can tell.
+ */
+const releaseNotes = (unreleased, { previousTag, classification, artifactChanged }) => {
+  const { needed, other } = classification;
+  let notes = unreleased;
+
+  // feat / fix that nobody recorded under Unreleased still have to be named.
+  if (notes === '' && needed.length > 0) {
+    const sectionOf = (commit) =>
+      ({ feat: 'Added', fix: 'Fixed' })[parseSubject(commit.subject)?.type] ?? 'Changed';
+    for (const section of ['Added', 'Changed', 'Fixed']) {
+      const commits = needed.filter((commit) => sectionOf(commit) === section);
+      if (commits.length > 0) {
+        notes = addToSection(
+          notes,
+          section,
+          unchecked(commits.map((commit) => commit.subject)).join('\n'),
+        );
+      }
+    }
+  }
+
+  if (needed.length === 0) {
+    // Nothing but the published files changed: every commit is a candidate.
+    notes = addToSection(
+      notes,
+      'Changed',
+      [
+        '- **Dependency and tooling updates only; no intended behavior changes.**',
+        `  The published files differ from ${previousTag} because of these changes:`,
+        '',
+        ...unchecked(
+          other.map((commit) => commit.subject),
+          '  ',
+        ),
+      ].join('\n'),
+    );
+  } else if (artifactChanged && other.some((commit) => isDependencyUpdate(commit))) {
+    notes = addToSection(
+      notes,
+      'Changed',
+      [
+        '- **Dependency updates.** Built with these updates:',
+        '',
+        ...unchecked(
+          other.filter((commit) => isDependencyUpdate(commit)).map((commit) => commit.subject),
+          '  ',
+        ),
+      ].join('\n'),
+    );
+  }
+
+  return notes;
+};
+
+/**
+ * Moves what is under `## [Unreleased]` into a new release section, adds what
+ * only the commits can tell, and keeps the comparison links at the bottom up
+ * to date when the changelog has them.
+ */
+export const releaseChangelog = (changelog, context) => {
+  const { version, previousTag, date, repository } = context;
   const heading = /^## \[Unreleased\][ \t]*$/imu.exec(changelog);
   if (heading === null) {
     throw new Error('CHANGELOG.md has no "## [Unreleased]" heading.');
   }
 
-  const section = [
-    `## [${version}] - ${date}`,
-    '',
-    '### Changed',
-    '',
-    '- **Dependency and tooling updates only; no intended behavior changes.**',
-    `  The published files differ from ${previousTag} because of these changes:`,
-    '',
-    '  <!-- cspell:disable -->',
-    '',
-    ...commits.map((commit) => `  - ${commit.subject}`),
-    '',
-    '  <!-- cspell:enable -->',
-    '',
-  ].join('\n');
-  const insertAt = heading.index + heading[0].length;
-  let result = `${changelog.slice(0, insertAt)}\n\n${section}${changelog.slice(insertAt).replace(/^\n+/u, '\n')}`;
+  const start = heading.index + heading[0].length;
+  const following = /^(?:## |\[[^\]\n]+\]: )/mu.exec(changelog.slice(start));
+  const end = following === null ? changelog.length : start + following.index;
+  const notes = releaseNotes(changelog.slice(start, end).trim(), context);
+  let result = `${changelog.slice(0, start)}\n\n## [${version}] - ${date}\n\n${notes}\n\n${changelog.slice(end)}`;
 
   const unreleasedLink = /^\[unreleased\]: (?<base>\S+)\/compare\/\S+\.\.\.HEAD$/imu.exec(result);
   if (unreleasedLink !== null) {
@@ -479,16 +583,28 @@ const createGitHubClient = (token, repository) => {
         });
       }
     },
-    async findPullRequest(branch) {
-      const owner = repository.split('/', 1)[0];
+    async listOpenPullRequests(base) {
       const pulls = expectOk(
         await request(
           'GET',
-          `${repo}/pulls?state=open&head=${owner}:${encodeURIComponent(branch)}`,
+          `${repo}/pulls?state=open&base=${encodeURIComponent(base)}&per_page=100`,
         ),
         'Listing pull requests',
       );
-      return pulls[0] ?? null;
+      // A branch of the same name in a fork is not ours to manage.
+      return pulls.filter((pull) => pull.head.repo?.full_name === repository);
+    },
+    async updatePullRequest(number, title, body) {
+      return expectOk(
+        await request('PATCH', `${repo}/pulls/${number}`, { title, body }),
+        'Updating the pull request',
+      );
+    },
+    async closePullRequest(number) {
+      return expectOk(
+        await request('PATCH', `${repo}/pulls/${number}`, { state: 'closed' }),
+        'Closing the pull request',
+      );
     },
     async createPullRequest(title, head, base, body) {
       return expectOk(
@@ -512,48 +628,101 @@ const remoteBranchExists = (branch) => git('ls-remote', '--heads', 'origin', bra
  * request to the tracking issue (shown under "Development"), and closes the
  * issue when the release is merged.
  */
-export const releasePullRequestBody = ({ version, previousTag, commits, issueNumber }) =>
-  [
+export const releasePullRequestBody = ({
+  version,
+  previousTag,
+  classification,
+  artifactChanged,
+  issueNumber,
+}) => {
+  const { needed, other } = classification;
+  const types = new Set(needed.map((commit) => parseSubject(commit.subject)?.type));
+  const breaking = needed.filter((commit) => commit.bump === 'major');
+  const box = (checked) => (checked ? '[x]' : '[ ]');
+
+  return [
     '## Summary',
     '',
     `v${version} をリリースします。このプルリクエストは、自動で作られました（\`.github/workflows/release-status.yml\`）。`,
+    '`main` に変更が入るたびに、同じ内容に更新されます。次の版が変わったときは、閉じられて、新しい版のものが作られます。',
     '',
-    `\`${previousTag}\` のあとに入った変更は、どれも「リリースが要らない変更」ですが、公開されるファイルが変わっていたため、パッチのリリースとします。`,
+    needed.length > 0
+      ? `\`${previousTag}\` のあとに、リリースが要る変更が ${needed.length} 件入りました。`
+      : `\`${previousTag}\` のあとに入った変更は、どれも「リリースが要らない変更」ですが、公開されるファイルが変わっていたため、パッチのリリースとします。`,
     '',
-    '含まれる変更:',
+    `### リリースが要る変更（${needed.length} 件）`,
     '',
-    ...commits.map((commit) => `- ${commit.subject}`),
+    ...(needed.length > 0
+      ? needed.map((commit) => `- ${commit.subject} — ${commit.bump}`)
+      : ['ありません。']),
     '',
+    `### リリースが要らない変更（${other.length} 件）`,
+    '',
+    ...(other.length > 0 ? other.map((commit) => `- ${commit.subject}`) : ['ありません。']),
+    '',
+    needed.length > 0 && !artifactChanged
+      ? '公開されるファイルは、ビルドした結果では変わっていません。'
+      : '公開されるファイルは、ビルドした結果でも変わっています。',
     'このプルリクエストを取り込むと、`Release` の処理が、npm への公開、タグ付け、GitHub Release の作成を行います。',
     '',
     '## Type of change',
     '',
-    '- [ ] feat: New feature',
-    '- [ ] fix: Bug fix',
+    `- ${box(types.has('feat'))} feat: New feature`,
+    `- ${box(types.has('fix'))} fix: Bug fix`,
     '- [ ] refactor: Code change that neither fixes a bug nor adds a feature',
     '- [ ] docs: Documentation only',
     '- [ ] test: Adding or refactoring tests',
-    '- [x] chore: Build / tooling / dependency updates',
+    `- ${box(needed.length === 0)} chore: Build / tooling / dependency updates`,
     '',
     '## Breaking change',
     '',
-    'None',
+    ...(breaking.length > 0 ? breaking.map((commit) => `- ${commit.subject}`) : ['None']),
     '',
     '## Test plan',
     '',
     '検査（CI と CodeQL）は、このプルリクエストのブランチに対して、別に起動してあります。結果を確かめてから、取り込んでください。',
+    '`CHANGELOG.md` の新しい版の欄も、確かめてください。',
     '',
     '## Related issues / PRs',
     '',
     issueNumber === null || issueNumber === undefined ? 'None' : `Closes #${issueNumber}`,
     '',
   ].join('\n');
+};
 
-const openReleasePullRequest = async (github, context) => {
+/** Closes the release pull requests that are for a version no longer wanted. */
+const closeStalePullRequests = async (github, stale, version, dryRun) => {
+  for (const pullRequest of stale) {
+    const reason =
+      version === null
+        ? 'リリースするものがなくなったため、閉じます。'
+        : `次の版が v${version} に変わったため、閉じます。v${version} のリリースのプルリクエストを、新しく作ります。`;
+    if (dryRun) {
+      console.log(`[dry-run] Would close #${pullRequest.number} (${pullRequest.head.ref})`);
+      continue;
+    }
+    await github.comment(pullRequest.number, reason);
+    await github.closePullRequest(pullRequest.number);
+    try {
+      git('push', 'origin', '--delete', pullRequest.head.ref);
+    } catch {
+      console.warn(`Could not delete ${pullRequest.head.ref}.`);
+    }
+    console.log(`Closed stale release pull request #${pullRequest.number}`);
+  }
+};
+
+/**
+ * Keeps one release pull request in step with what is waiting:
+ * closes the ones for another version, then updates the one for the wanted
+ * version, or opens it. Returns that pull request, or null when there is none.
+ */
+const syncReleasePullRequest = async (github, context) => {
   const {
     version,
     previousTag,
-    commits,
+    classification,
+    artifactChanged,
     repository,
     defaultBranch,
     commitMessage,
@@ -561,15 +730,16 @@ const openReleasePullRequest = async (github, context) => {
     issueNumber,
     dryRun,
   } = context;
-  const branch = `release/v${version}`;
-  const today = new Date().toISOString().slice(0, 10);
 
-  const existing = github === null ? null : await github.findPullRequest(branch);
-  if (existing !== null) {
-    console.log(`A release pull request already exists: #${existing.number}`);
-    return existing;
+  const open = github === null ? [] : await github.listOpenPullRequests(defaultBranch);
+  const { current, stale } = planReleasePullRequests(open, version);
+  await closeStalePullRequests(github, stale, version, dryRun);
+  if (version === null) {
+    return null;
   }
-  if (remoteBranchExists(branch)) {
+
+  const branch = releaseBranch(version);
+  if (current === null && remoteBranchExists(branch)) {
     console.log(`Branch ${branch} already exists without an open pull request; leaving it alone.`);
     return null;
   }
@@ -582,46 +752,78 @@ const openReleasePullRequest = async (github, context) => {
     throw new Error('Could not find the version field in package.json.');
   }
   const changelogPath = path.join(process.cwd(), 'CHANGELOG.md');
-  const changelog = insertChangelogEntry(readFileSync(changelogPath, 'utf8'), {
+  const changelogText = readFileSync(changelogPath, 'utf8');
+  const changelog = releaseChangelog(changelogText, {
     version,
     previousTag,
-    date: today,
-    commits,
+    date: new Date().toISOString().slice(0, 10),
+    classification,
+    artifactChanged,
     repository,
+  });
+  const title = pullRequestTitle.replaceAll('{version}', version);
+  const body = releasePullRequestBody({
+    version,
+    previousTag,
+    classification,
+    artifactChanged,
+    issueNumber,
   });
 
   if (dryRun) {
-    console.log(`[dry-run] Would open ${branch} with package.json ${currentVersion} -> ${version}`);
+    console.log(
+      current === null
+        ? `[dry-run] Would open ${branch} with package.json ${currentVersion} -> ${version}`
+        : `[dry-run] Would update #${current.number} (${branch}) to package.json ${version}`,
+    );
     console.log(changelog.slice(0, changelog.indexOf(`## [${currentVersion}]`)));
-    return { number: 0 };
+    console.log(`[dry-run] Pull request title: ${title}`);
+    console.log(`[dry-run] Pull request body:\n\n${body}`);
+    return current ?? { number: 0 };
   }
 
+  // The release commit is built from main's tree, without switching branches.
   writeFileSync(packagePath, packageText.replace(versionField, `"version": "${version}"`));
   writeFileSync(changelogPath, changelog);
   run('pnpm', ['exec', 'prettier', '--write', 'CHANGELOG.md', 'package.json'], {
     stdio: 'inherit',
   });
-
   git('config', 'user.name', 'github-actions[bot]');
   git('config', 'user.email', '41898282+github-actions[bot]@users.noreply.github.com');
-  git('switch', '--create', branch);
   git('add', 'package.json', 'CHANGELOG.md');
-  git('commit', '--message', commitMessage.replaceAll('{version}', version));
-  git('push', 'origin', branch);
+  const tree = git('write-tree');
+  const head = git('rev-parse', 'HEAD');
+  const message = commitMessage.replaceAll('{version}', version);
+  git('restore', '--staged', '--worktree', 'package.json', 'CHANGELOG.md');
 
-  const pullRequest = await github.createPullRequest(
-    pullRequestTitle.replaceAll('{version}', version),
-    branch,
-    defaultBranch,
-    releasePullRequestBody({ version, previousTag, commits, issueNumber }),
-  );
-  // Pull requests opened with the workflow token do not start other
-  // workflows, so the checks are started explicitly.
-  await github.dispatchWorkflow('ci.yml', branch);
-  await github.dispatchWorkflow('codeql.yml', branch);
-  git('switch', '--detach', 'HEAD~1');
-  console.log(`Opened release pull request #${pullRequest.number}`);
-  return pullRequest;
+  if (current === null) {
+    const commit = git('commit-tree', tree, '-p', head, '-m', message);
+    git('push', 'origin', `${commit}:refs/heads/${branch}`);
+    const pullRequest = await github.createPullRequest(title, branch, defaultBranch, body);
+    // Pull requests opened with the workflow token do not start other
+    // workflows, so the checks are started explicitly.
+    await github.dispatchWorkflow('ci.yml', branch);
+    await github.dispatchWorkflow('codeql.yml', branch);
+    console.log(`Opened release pull request #${pullRequest.number}`);
+    return pullRequest;
+  }
+
+  git('fetch', 'origin', branch);
+  const branchHead = git('rev-parse', 'FETCH_HEAD');
+  if (git('rev-parse', `${branchHead}^{tree}`) === tree) {
+    console.log(`Release pull request #${current.number} is already up to date.`);
+  } else {
+    // Force-pushing is not allowed, so the branch moves forward with a commit
+    // that has both the branch and main as parents. Squash-merging the pull
+    // request leaves a single commit on main.
+    const commit = git('commit-tree', tree, '-p', branchHead, '-p', head, '-m', message);
+    git('push', 'origin', `${commit}:refs/heads/${branch}`);
+    await github.dispatchWorkflow('ci.yml', branch);
+    await github.dispatchWorkflow('codeql.yml', branch);
+    console.log(`Updated release pull request #${current.number}`);
+  }
+  await github.updatePullRequest(current.number, title, body);
+  return current;
 };
 
 const main = async () => {
@@ -661,7 +863,7 @@ const main = async () => {
 
   const github =
     dryRun && (token === undefined || token === '') ? null : createGitHubClient(token, repository);
-  // The tracking issue comes first, so that a release pull request can link
+  // The tracking issue comes first, so that the release pull request can link
   // to it.
   let issue = null;
   let number = null;
@@ -679,29 +881,20 @@ const main = async () => {
     }
   }
 
-  let releasePullRequest = null;
-  if (artifactChanged && classification.needed.length === 0) {
-    releasePullRequest = await openReleasePullRequest(github, {
-      version: nextVersion(version, 'patch'),
-      previousTag: tag,
-      commits,
-      repository,
-      defaultBranch: process.env.DEFAULT_BRANCH ?? 'main',
-      commitMessage: process.env.RELEASE_COMMIT_MESSAGE ?? 'release: v{version}',
-      pullRequestTitle: process.env.RELEASE_PULL_REQUEST_TITLE ?? 'release: v{version}',
-      issueNumber: number,
-      dryRun,
-    });
-  }
-
-  const status = {
-    tag,
-    version,
+  const releasePullRequest = await syncReleasePullRequest(github, {
+    version: releaseVersion(version, classification, artifactChanged),
+    previousTag: tag,
     classification,
     artifactChanged,
-    releasePullRequest,
+    repository,
+    defaultBranch: process.env.DEFAULT_BRANCH ?? 'main',
+    commitMessage: process.env.RELEASE_COMMIT_MESSAGE ?? 'release: v{version}',
+    pullRequestTitle: process.env.RELEASE_PULL_REQUEST_TITLE ?? 'release: v{version}',
     issueNumber: number,
-  };
+    dryRun,
+  });
+
+  const status = { tag, version, classification, artifactChanged, releasePullRequest };
   const title = renderTitle(status);
   const body = renderStatus(status);
   if (dryRun) {
