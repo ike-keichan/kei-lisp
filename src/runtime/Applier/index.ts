@@ -233,6 +233,7 @@ export class Applier extends Object {
       const entries: Array<[string, string]> = [
         ['abs', 'abs'],
         ['add', 'add'],
+        ['append', 'append'],
         ['aref', 'aref'],
         ['assoc', 'assoc'],
         ['atom', 'atom_'],
@@ -298,6 +299,7 @@ export class Applier extends Object {
         ['reduce', 'reduce'],
         ['remove', 'remove'],
         ['remove-if', 'removeIf'],
+        ['reverse', 'reverse'],
         ['round', 'round'],
         ['sin', 'sin'],
         ['some', 'some'],
@@ -424,6 +426,39 @@ export class Applier extends Object {
         return Cons.nil;
       }
       aCons = (aCons as Cons).cdr;
+    }
+
+    return result;
+  }
+
+  /**
+   * Implementation of the Lisp `append` function. Concatenates any number of
+   * lists. Every list but the last is copied; the last one is shared with the
+   * result, as in Common Lisp. Runs iteratively, so the length of the lists
+   * is not limited by the JavaScript call stack.
+   * @param args the argument Cons containing the lists to concatenate
+   * @return the concatenated list; nil when no argument is given or when an argument is not a list
+   */
+  append(args: LispValue): LispValue {
+    const lists: LispValue[] = [];
+    for (let rest = args; Cons.isCons(rest); rest = rest.cdr) {
+      if (Cons.isNotList(rest.car)) {
+        return Cons.nil;
+      }
+      lists.push(rest.car);
+    }
+
+    // Build from the back: the last list is the tail, and the elements of the
+    // lists before it are consed onto it from last to first.
+    let result: LispValue = lists.pop() ?? Cons.nil;
+    for (let index = lists.length - 1; index >= 0; index--) {
+      const elements: LispValue[] = [];
+      for (let rest = lists[index]; Cons.isCons(rest); rest = rest.cdr) {
+        elements.push(rest.car);
+      }
+      for (let position = elements.length - 1; position >= 0; position--) {
+        result = new Cons(elements[position], result);
+      }
     }
 
     return result;
@@ -2492,6 +2527,27 @@ export class Applier extends Object {
    */
   random(): number {
     return Math.random();
+  }
+
+  /**
+   * Implementation of the Lisp `reverse` function. Returns a new list holding
+   * the elements of the given list in reverse order. Runs iteratively, so the
+   * length of the list is not limited by the JavaScript call stack.
+   * @param args the argument Cons containing the list to reverse
+   * @return the reversed list; the argument itself when it is not a list
+   */
+  reverse(args: Cons): LispValue {
+    const target = args.car;
+    if (Cons.isNotList(target)) {
+      return target;
+    }
+
+    let result: LispValue = Cons.nil;
+    for (let rest = target; Cons.isCons(rest); rest = rest.cdr) {
+      result = new Cons(rest.car, result);
+    }
+
+    return result;
   }
 
   /**
