@@ -1,8 +1,9 @@
 name: Release status
 
 # Keeps a tracking issue up to date with what is waiting to be released, and
-# opens a patch-release pull request when only dependency or tooling changes
-# altered the published files. See .github/scripts/release-status.mjs.
+# keeps one release pull request in step with it: opened when there is
+# something to release, updated on later pushes, and replaced when the next
+# version changes. See .github/scripts/release-status.mjs.
 #
 # Runs after the Release workflow finishes rather than on the push itself, so
 # that right after a release the new tag already exists and the issue resets
@@ -15,8 +16,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write # push the release branch
-  pull-requests: write # open the release pull request
+  contents: write # push and delete release branches
+  pull-requests: write # open, update, and close the release pull request
   issues: write # update the tracking issue
   actions: write # start CI and CodeQL on the release branch
 
