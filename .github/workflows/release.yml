@@ -70,19 +70,65 @@ jobs:
       - name: Test
         run: pnpm test
 
+      # The publish and tag steps skip what is already done, so that a run
+      # that failed partway (for example the publish succeeded but the tag
+      # push failed) can be recovered with "Re-run failed jobs".
+      #
+      # The publish is also retried: signing the provenance depends on an
+      # outside transparency log (Sigstore), which can fail for a moment and
+      # then fails the whole publish before anything reaches the registry.
+      # After each failure the registry is checked first, in case the
+      # package arrived even though the command reported an error.
       - name: Publish to npm
-        run: pnpm publish --provenance --access public --no-git-checks
+        run: |
+          version="${{ needs.check.outputs.version }}"
+          published() {
+            npm view "kei-lisp@$version" version >/dev/null 2>&1
+          }
 
+          if published; then
+            echo "$version is already on npm — skipping publish."
+            exit 0
+          fi
+
+          attempts=3
+          for attempt in $(seq 1 "$attempts"); do
+            if pnpm publish --provenance --access public --no-git-checks; then
+              exit 0
+            fi
+            if published; then
+              echo "$version reached npm although the publish command failed."
+              exit 0
+            fi
+            if [ "$attempt" -lt "$attempts" ]; then
+              wait=$((attempt * 60))
+              echo "Publish attempt $attempt of $attempts failed; retrying in ${wait}s."
+              sleep "$wait"
+            fi
+          done
+
+          echo "Publish failed $attempts times." >&2
+          exit 1
+
+      # Checked against origin (ls-remote) because this job's shallow
+      # checkout does not fetch tags, so a local rev-parse can never see one.
       - name: Create and push tag
         run: |
-          git tag "v${{ needs.check.outputs.version }}"
-          git push origin "v${{ needs.check.outputs.version }}"
+          version="${{ needs.check.outputs.version }}"
+          if git ls-remote --exit-code origin "refs/tags/v$version" >/dev/null 2>&1; then
+            echo "Tag v$version already exists on origin — skipping."
+          else
+            git tag "v$version"
+            git push origin "v$version"
+          fi
 
       - name: Extract release notes from CHANGELOG
         run: |
           version="${{ needs.check.outputs.version }}"
-          awk -v ver="$version" '
-            $0 ~ ("^## \\[" ver "\\]") { flag = 1; next }
+          # The heading is compared as plain text (index), not as a pattern,
+          # so the dots in 1.2.3 cannot match other characters.
+          awk -v heading="## [$version]" '
+            index($0, heading) == 1 { flag = 1; next }
             /^## \[/ { if (flag) exit }
             flag { print }
           ' CHANGELOG.md > release-notes.md

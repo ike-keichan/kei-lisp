@@ -23,6 +23,7 @@ readline
 rhysd
 rolldown
 shims
+sigstore
 softprops
 sonarjs
 sourcemap
