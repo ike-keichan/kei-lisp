@@ -1,13 +1,13 @@
 name: Release status
 
-# Keeps a tracking issue up to date with what is waiting to be released, and
-# keeps one release pull request in step with it: opened when there is
-# something to release, updated on later pushes, and replaced when the next
-# version changes. See .github/scripts/release-status.mjs.
+# While there is something to release, keeps a tracking issue and one release
+# pull request up to date: opened together, updated on later pushes, and the
+# pull request replaced when the next version changes. With nothing to release
+# there is neither. See .github/scripts/release-status.mjs.
 #
 # Runs after the Release workflow finishes rather than on the push itself, so
-# that right after a release the new tag already exists and the issue resets
-# to "nothing to release".
+# that right after a release the new tag already exists and nothing counts as
+# waiting.
 on:
   workflow_run:
     workflows: [Release]

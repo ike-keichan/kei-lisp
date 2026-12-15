@@ -15,7 +15,8 @@
 //      on every later push, and closes it (opening another) when the next
 //      version changes. Merging it publishes the release.
 //   5. Writes the result to a single tracking issue, and comments on it (which
-//      notifies the owner) when a release pull request is opened.
+//      notifies the owner) when a release pull request is opened. The issue
+//      exists only while there is something to release.
 //
 // Uses only Node.js built-ins. `--dry-run` prints what would be done.
 
@@ -172,9 +173,6 @@ export const notificationFor = (previous, current) => {
       ? null
       : 'release-pull-request';
   }
-  if (current.version === null) {
-    return null;
-  }
   const waitedBefore =
     previous !== null && previous.tag === current.tag && (previous.version ?? null) !== null;
   return waitedBefore && previous.releasePullRequest === null ? null : 'no-pull-request';
@@ -182,17 +180,11 @@ export const notificationFor = (previous, current) => {
 
 const commitLine = (commit) => `- ${commit.subject} (\`${commit.hash.slice(0, 7)}\`)`;
 
-/**
- * Renders the tracking issue title: the version the next release would get.
- * With nothing to release yet, that is the next patch version.
- */
+/** Renders the tracking issue title: the version the next release would get. */
 export const renderTitle = (status) =>
-  `v${
-    releaseVersion(status.version, status.classification, status.artifactChanged) ??
-    nextVersion(status.version, 'patch')
-  } のリリース`;
+  `v${releaseVersion(status.version, status.classification, status.artifactChanged)} のリリース`;
 
-/** Renders the tracking issue body. */
+/** Renders the tracking issue body. Expects that there is something to release. */
 export const renderStatus = (status) => {
   const { tag, version, classification, artifactChanged, releasePullRequest } = status;
   const { needed, other, bump } = classification;
@@ -213,34 +205,28 @@ export const renderStatus = (status) => {
     `- そのあとに \`main\` に入ったコミット: ${needed.length + other.length} 件`,
   ];
 
-  lines.push('', '## いまリリースすると');
-  if (next === null) {
+  lines.push(
+    '',
+    '## いまリリースすると',
+    '',
+    needed.length > 0
+      ? `リリースが要る変更が ${needed.length} 件あります。次の版は **v${next}**（${bump}）です。`
+      : `依存パッケージや道具の更新によって、公開されるファイルが \`${tag}\` から変わりました。次の版は **v${next}**（patch）です。`,
+  );
+  if (needed.length > 0 && artifactChanged && other.length > 0) {
+    lines.push('リリースが要らない変更も、一緒に公開されます。');
+  }
+  lines.push(
+    '',
+    releasePullRequest === null
+      ? `リリースのプルリクエストは、作られていません。\`${releaseBranch(next)}\` というブランチが、プルリクエストのないまま残っています。そのブランチを消すと、次に \`main\` に変更が入ったときに、作られます。`
+      : `リリースのプルリクエスト: #${releasePullRequest.number}`,
+  );
+  if (releasePullRequest !== null) {
     lines.push(
-      '',
-      'リリースするものは、ありません。公開されるファイルは、最新のリリースと同じです。',
+      '`main` に変更が入るたびに、同じ内容に更新されます。次の版が変わったときは、閉じて、新しい版のものを作り直します。',
+      '中身を確かめて、取り込むと、公開されます。',
     );
-  } else {
-    lines.push(
-      '',
-      needed.length > 0
-        ? `リリースが要る変更が ${needed.length} 件あります。次の版は **v${next}**（${bump}）です。`
-        : `依存パッケージや道具の更新によって、公開されるファイルが \`${tag}\` から変わりました。次の版は **v${next}**（patch）です。`,
-    );
-    if (needed.length > 0 && artifactChanged && other.length > 0) {
-      lines.push('リリースが要らない変更も、一緒に公開されます。');
-    }
-    lines.push(
-      '',
-      releasePullRequest === null
-        ? `リリースのプルリクエストは、作られていません。\`${releaseBranch(next)}\` というブランチが、プルリクエストのないまま残っています。そのブランチを消すと、次に \`main\` に変更が入ったときに、作られます。`
-        : `リリースのプルリクエスト: #${releasePullRequest.number}`,
-    );
-    if (releasePullRequest !== null) {
-      lines.push(
-        '`main` に変更が入るたびに、同じ内容に更新されます。次の版が変わったときは、閉じて、新しい版のものを作り直します。',
-        '中身を確かめて、取り込むと、公開されます。',
-      );
-    }
   }
 
   lines.push('', `## リリースが要る変更（${needed.length} 件）`, '');
@@ -547,6 +533,15 @@ const createGitHubClient = (token, repository) => {
         'Creating the issue',
       );
     },
+    async closeIssue(number) {
+      return expectOk(
+        await request('PATCH', `${repo}/issues/${number}`, {
+          state: 'closed',
+          state_reason: 'not_planned',
+        }),
+        'Closing the issue',
+      );
+    },
     async updateIssue(number, title, body) {
       return expectOk(
         await request('PATCH', `${repo}/issues/${number}`, { title, body }),
@@ -826,6 +821,26 @@ const syncReleasePullRequest = async (github, context) => {
   return current;
 };
 
+/** Closes the tracking issue when there is nothing to release. */
+const closeTrackingIssue = async (github, issue, dryRun) => {
+  console.log('Nothing to release.');
+  if (dryRun) {
+    if (issue !== null) {
+      console.log(`[dry-run] Would close tracking issue #${issue.number}`);
+    }
+    return;
+  }
+  if (issue !== null) {
+    await github.comment(
+      issue.number,
+      'リリースするものがないため、閉じます。リリースするものができたら、新しい Issue とプルリクエストを一緒に作ります。',
+    );
+    await github.closeIssue(issue.number);
+    console.log(`Closed tracking issue #${issue.number}`);
+  }
+  await github.unpinClosedStatusIssues();
+};
+
 const main = async () => {
   const dryRun = process.argv.includes('--dry-run');
   const repository = process.env.GITHUB_REPOSITORY;
@@ -863,26 +878,23 @@ const main = async () => {
 
   const github =
     dryRun && (token === undefined || token === '') ? null : createGitHubClient(token, repository);
+  const next = releaseVersion(version, classification, artifactChanged);
+  const issue = github === null ? null : await github.findStatusIssue();
+  let number = issue?.number ?? null;
   // The tracking issue comes first, so that the release pull request can link
   // to it.
-  let issue = null;
-  let number = null;
-  if (!dryRun) {
+  if (next !== null && issue === null && !dryRun) {
+    const initial = { tag, version, classification, artifactChanged, releasePullRequest: null };
     await github.ensureLabel();
-    issue = await github.findStatusIssue();
-    number = issue?.number ?? null;
-    if (issue === null) {
-      const initial = { tag, version, classification, artifactChanged, releasePullRequest: null };
-      const created = await github.createIssue(renderTitle(initial), renderStatus(initial));
-      number = created.number;
-      await github.unpinClosedStatusIssues();
-      await github.pinIssue(created.node_id);
-      console.log(`Created tracking issue #${number}`);
-    }
+    const created = await github.createIssue(renderTitle(initial), renderStatus(initial));
+    number = created.number;
+    await github.unpinClosedStatusIssues();
+    await github.pinIssue(created.node_id);
+    console.log(`Created tracking issue #${number}`);
   }
 
   const releasePullRequest = await syncReleasePullRequest(github, {
-    version: releaseVersion(version, classification, artifactChanged),
+    version: next,
     previousTag: tag,
     classification,
     artifactChanged,
@@ -893,6 +905,11 @@ const main = async () => {
     issueNumber: number,
     dryRun,
   });
+
+  if (next === null) {
+    await closeTrackingIssue(github, issue, dryRun);
+    return;
+  }
 
   const status = { tag, version, classification, artifactChanged, releasePullRequest };
   const title = renderTitle(status);

@@ -206,11 +206,14 @@ install the package from npm, not from `main`.
 
 ### Release status
 
-The [`Release status` workflow](./.github/workflows/release-status.yml)
-keeps one pinned issue, labeled `release-status`, up to date after every
-push to `main`. It lists the commits since the latest release, split into
-those that need a release and those that do not, and names the next
-version.
+After every push to `main`, the
+[`Release status` workflow](./.github/workflows/release-status.yml) works
+out whether there is something to release. While there is, it keeps one
+pinned issue, labeled `release-status`, and one release pull request, both
+up to date. The issue lists the commits since the latest release, split
+into those that need a release and those that do not, and names the next
+version. With nothing to release, there is neither an issue nor a pull
+request.
 
 A dependency or tooling update can change the published files even when
 its commit is a `chore` — a new bundler version, or a lint rule that
@@ -247,8 +250,9 @@ alone and says so on the issue. Delete the branch to let it start again.
 The issue is titled after the version the next release would get
 (`vX.Y.Z のリリース`), and each release has its own issue. The release pull
 request says `Closes #<issue>`, which links the two under "Development"
-and closes the issue when the release is merged; the next run then opens
-the issue for the following version.
+and closes the issue when the release is merged. The next issue opens
+together with the next release pull request, once there is something to
+release. If what was waiting goes away, the workflow closes both.
 
 Pull requests opened by the workflow do not trigger CI on their own, so
 the workflow starts `CI` and `CodeQL` on the release branch itself,

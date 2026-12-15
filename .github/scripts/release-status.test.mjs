@@ -144,13 +144,6 @@ test('renderStatus stores its state in the body and parseState reads it back', (
   assert.equal(parseState(), null);
 });
 
-test('renderStatus says there is nothing to release when nothing changed', () => {
-  const body = renderStatus(status());
-
-  assert.ok(body.includes('リリースするものは、ありません。'));
-  assert.equal(parseState(body).version, null);
-});
-
 test('renderStatus explains a release without a pull request', () => {
   const body = renderStatus(
     status({ classification: classify([commit('feat: two')]), releasePullRequest: null }),
@@ -172,15 +165,12 @@ test('notificationFor notifies when a release pull request is opened, not update
   const patch = state({ version: '3.0.3', artifactChanged: true, releasePullRequest: 120 });
   const minor = state({ version: '3.1.0', needed: 1, releasePullRequest: 121 });
 
-  assert.equal(notificationFor(null, state()), null);
-  assert.equal(notificationFor(state(), state()), null);
   assert.equal(notificationFor(state(), patch), 'release-pull-request');
   assert.equal(notificationFor(null, patch), 'release-pull-request');
   assert.equal(notificationFor(patch, patch), null);
   assert.equal(notificationFor(patch, { ...patch, needed: 1 }), null);
   // The next version changed: the old pull request was closed, a new one opened.
   assert.equal(notificationFor(patch, minor), 'release-pull-request');
-  assert.equal(notificationFor(minor, state()), null);
 
   const blocked = state({ version: '3.1.0', needed: 1 });
   assert.equal(notificationFor(state(), blocked), 'no-pull-request');
@@ -380,7 +370,6 @@ test('renderTitle names the version the next release would get', () => {
       artifactChanged,
     });
 
-  assert.equal(title([]), 'v3.0.3 のリリース');
   assert.equal(title(['chore(deps-dev): bump tsdown'], true), 'v3.0.3 のリリース');
   assert.equal(title(['fix(deps): bump x', 'chore: tidy']), 'v3.0.3 のリリース');
   assert.equal(title(['fix: append', 'feat: add &rest']), 'v3.1.0 のリリース');
