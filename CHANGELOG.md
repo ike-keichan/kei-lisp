@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`defsystem` and `load-system`.** `defsystem` names a set of Lisp source
+  files and the dependencies among them, in the notation of ASDF, and
+  `load-system` loads them in dependency order. Files are found from the
+  directory of the file that contains the `defsystem` form. (#45)
+
 ### Changed
 
 - **BREAKING: `nth` counts from 0**, as in Common Lisp and like `elt`:

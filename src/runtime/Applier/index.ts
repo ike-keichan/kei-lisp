@@ -15,6 +15,7 @@ import {
   unsupportedLambdaListKeyword,
 } from '../../constants/index.js';
 import type { StreamManager } from '../StreamManager/index.js';
+import { SystemDefinition } from '../SystemDefinition/index.js';
 import { Table } from '../Table/index.js';
 import { TailCall } from '../TailCall/index.js';
 import { Vector } from '../../value/Vector/index.js';
@@ -56,6 +57,7 @@ const LAMBDA_LIST_KEYWORDS: ReadonlySet<string> = new Set([
   '&allow-other-keys',
 ]);
 
+const LOAD_SYSTEM = 'load-system';
 const SELECT_PRINT_FUNCTION_NOT_DEFINED = 'selectPrintFunction is not defined';
 
 // Splits a string into an array of Unicode code points. Intentional choice over
@@ -270,6 +272,7 @@ export class Applier extends Object {
         ['length', 'length'],
         ['list', 'list'],
         ['load', 'load'],
+        [LOAD_SYSTEM, 'loadSystem'],
         ['make-array', 'makeArray'],
         ['make-hash-table', 'makeHashTable'],
         ['listp', 'list_'],
@@ -1940,24 +1943,75 @@ export class Applier extends Object {
     if (!Cons.isString(args.car)) {
       throw new EvalError(cannotApply('load', args.car));
     }
-    let source: string;
-    try {
-      source = readFileSync(args.car, 'utf8');
-    } catch {
-      throw new EvalError(`load: cannot read file "${args.car}"`);
+    this.loadFile(args.car, 'load');
+
+    return InterpretedSymbol.of('t');
+  }
+
+  /**
+   * Implementation of the Lisp `load-system` function. Loads every file of a
+   * system defined by `defsystem`, each after the files it depends on.
+   * @param args the argument Cons containing the system name (a string or a symbol)
+   * @return t after every file has been loaded
+   */
+  loadSystem(args: Cons): LispValue {
+    const designator = args.car;
+    if (!Cons.isString(designator) && !Cons.isSymbol(designator)) {
+      throw new EvalError(cannotApply(LOAD_SYSTEM, designator));
     }
-    let root: Table = this.environment;
-    while (root.source != null) {
-      root = root.source;
+    const name = Cons.isSymbol(designator) ? designator.name : designator;
+    const files = this.rootTable().systems.get(name);
+    if (files == null) {
+      throw new EvalError(`${LOAD_SYSTEM}: system "${name}" is not defined`);
     }
-    const forms = Cons.parse('(' + source + '\n);');
-    if (Cons.isCons(forms)) {
-      for (const each of forms.loop()) {
-        Evaluator.eval(each, root, this.streamManager, this.depth, this.plugins);
-      }
+    for (const each of files) {
+      this.loadFile(each, LOAD_SYSTEM);
     }
 
     return InterpretedSymbol.of('t');
+  }
+
+  /**
+   * Reads the given file, parses it, and evaluates every top-level form in
+   * the global (root) environment.
+   * @param path the file path
+   * @param operator the operator name used in error messages
+   */
+  loadFile(path: string, operator: string): null {
+    let source: string;
+    try {
+      source = readFileSync(path, 'utf8');
+    } catch {
+      throw new EvalError(`${operator}: cannot read file "${path}"`);
+    }
+    const root = this.rootTable();
+    const outerDirectory = root.loadDirectory;
+    root.loadDirectory = SystemDefinition.directoryOf(path);
+    try {
+      const forms = Cons.parse('(' + source + '\n);');
+      if (Cons.isCons(forms)) {
+        for (const each of forms.loop()) {
+          Evaluator.eval(each, root, this.streamManager, this.depth, this.plugins);
+        }
+      }
+    } finally {
+      root.loadDirectory = outerDirectory;
+    }
+
+    return null;
+  }
+
+  /**
+   * Returns the root table of this Applier's environment chain.
+   * @return the root Table
+   */
+  rootTable(): Table {
+    let aTable: Table = this.environment;
+    while (aTable.source != null) {
+      aTable = aTable.source;
+    }
+
+    return aTable;
   }
 
   /**
