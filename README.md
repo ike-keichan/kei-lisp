@@ -34,6 +34,7 @@ _You can write and run kei-lisp in the browser with
 - Data structures: hash tables (`make-hash-table` / `gethash`) and vectors
   (`vector` / `aref`), plus keyword symbols (`:foo`)
 - Runtime reader and file loading: `read-from-string` and `load`
+- Multi-file programs loaded in dependency order: `defsystem` and `load-system`
 - CLI tool **and** embeddable library with a [plugin mechanism](./docs/plugins.md)
 - ESM and CommonJS dual output with TypeScript types
 - Zero runtime dependencies
@@ -216,7 +217,7 @@ node --experimental-strip-types examples/exit-handling.ts
 | Variables and places | `setq`, `setf`, `incf`, `decf`, `push`, `pop`, `getf`, `destructuring-bind`, `gensym`                                              |
 | Functions and macros | `defun`, `lambda`, `apply`, `defmacro`, `` ` `` / `,` / `,@`, `macroexpand`, `defstruct`                                           |
 | Control flow         | `if`, `cond`, `case`, `when`, `unless`, `do`, `dolist`, `catch`, `throw`, `error`, `handler-case`                                  |
-| I/O and formatting   | `format`, `print`, `princ`, `terpri`, `with-output-to-string`, `read-from-string`, `load`                                          |
+| I/O and formatting   | `format`, `print`, `princ`, `terpri`, `with-output-to-string`, `read-from-string`, `load`, `defsystem`, `load-system`              |
 | System               | `exit`, `gc`, `time`, `trace`, `notrace`                                                                                           |
 
 See [`docs/built-in-functions.md`](./docs/built-in-functions.md) for the full

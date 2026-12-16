@@ -19,6 +19,7 @@ memq
 defun
 defmacro
 defstruct
+defsystem
 setq
 setf
 getf

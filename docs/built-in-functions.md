@@ -16,7 +16,7 @@ Entries are organized into the following categories:
 - [Macros](#macros) — `defmacro`, backquote (`` ` ``, `,`, `,@`), `macroexpand`, `macroexpand-1`
 - [Control flow](#control-flow) — `if`, `cond`, `case`, `when`, `unless`, `do`, `do*`, `dolist`, `catch`, `throw`
 - [Error handling](#error-handling) — `error`, `handler-case`
-- [I/O and formatting](#io-and-formatting) — `format`, `print`, `princ`, `terpri`, `with-output-to-string`, `read-from-string`, `load`
+- [I/O and formatting](#io-and-formatting) — `format`, `print`, `princ`, `terpri`, `with-output-to-string`, `read-from-string`, `load`, `defsystem`, `load-system`
 - [System](#system) — `exit`, `gc`, `time`, `trace`, `notrace`
 
 > The original alphabetical reference of each function follows below.
@@ -485,6 +485,33 @@ point
 40
 >> (point-p p)
 t
+```
+
+### defsystem
+
+**(defsystem NAME :components (COMPONENT1 ... COMPONENTn))**
+Special form that defines a system: a named set of Lisp source files that
+[load-system](#load-system) loads in dependency order. Returns NAME. Each
+component is `(:file FILE)` or `(:file FILE :depends-on (FILE1 ... FILEn))`.
+Names are strings or symbols. FILE is written without `.lisp` and may
+contain directories (`"lib/text"`).
+
+Files are found from the directory of the file that contains the
+`defsystem` form, or from the current directory when the form is typed into
+the REPL. A name listed twice, a dependency that is not listed, and a
+circular dependency each signal an error here, before any file is loaded.
+
+**(kei-lisp specific behavior)** The notation follows ASDF, the de facto
+standard build tool of Common Lisp, but only the parts above are supported.
+Other options and component types (`:version`, `:module`, `:depends-on` of a
+whole system, ...) signal an error.
+
+```lisp
+;; cards.lisp
+(defsystem "cards"
+  :components ((:file "text")
+               (:file "activity" :depends-on ("text"))
+               (:file "main" :depends-on ("text" "activity"))))
 ```
 
 ### destructuring-bind
@@ -1117,6 +1144,24 @@ afterwards.
 t
 >> (function-defined-in-lib 1)
 ...
+```
+
+### load-system
+
+**(load-system NAME)**
+Function that loads every file of the system NAME, defined by
+[defsystem](#defsystem), and returns t. Each file is loaded after the files
+it depends on, and otherwise in the written order. Calling it again loads
+every file again, so edited files take effect.
+
+**(kei-lisp specific behavior)** ASDF's `load-system` skips files that have
+not changed; kei-lisp's always loads all of them.
+
+```
+>> (load "cards.lisp")
+t
+>> (load-system "cards")
+t
 ```
 
 ### make-array
