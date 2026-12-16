@@ -507,8 +507,22 @@ describe('Evaluator', () => {
       expect(evalStr('(progn (setq x (list 1 2)) (setf (cdr x) (list 8)) x)')).toBe('(1 8)');
     });
 
-    it('assigns to a nth place using the 1-based index of nth', () => {
-      expect(evalStr('(progn (setq x (list 1 2 3)) (setf (nth 2 x) 9) x)')).toBe('(1 9 3)');
+    it('assigns to an nth place using the 0-based index of nth', () => {
+      expect(evalStr('(progn (setq x (list 1 2 3)) (setf (nth 0 x) 9) x)')).toBe('(9 2 3)');
+      expect(evalStr('(progn (setq x (list 1 2 3)) (setf (nth 2 x) 9) x)')).toBe('(1 2 9)');
+    });
+
+    it('reads and writes the same element through an nth place', () => {
+      expect(evalStr('(progn (setq x (list 1 2 3)) (incf (nth 1 x) 10) x)')).toBe('(1 12 3)');
+    });
+
+    it('throws EvalError when the index of an nth place is out of range', () => {
+      expect(() => evalStr('(progn (setq x (list 1 2)) (setf (nth 2 x) 9))')).toThrow(
+        'Can not apply "nth"',
+      );
+      expect(() => evalStr('(progn (setq x (list 1 2)) (setf (nth -1 x) 9))')).toThrow(
+        'Can not apply "nth"',
+      );
     });
 
     it('assigns to an elt place using a zero-based index', () => {
@@ -528,7 +542,7 @@ describe('Evaluator', () => {
     });
 
     it('assigns multiple places and returns the last value', () => {
-      expect(evalStr('(progn (setq x (list 1 2)) (setf (car x) 8 (nth 2 x) 9))')).toBe('9');
+      expect(evalStr('(progn (setq x (list 1 2)) (setf (car x) 8 (nth 1 x) 9))')).toBe('9');
     });
 
     it('throws EvalError for an unsupported place', () => {

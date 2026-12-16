@@ -188,13 +188,31 @@ export class Numeric extends Object {
   }
 
   /**
-   * Returns the remainder with the sign behavior of JS `%` (truncated
-   * division), preserving exactness for exact operands.
+   * Returns the remainder of floored division, whose sign follows the
+   * divisor (Common Lisp's `mod`), preserving exactness for exact operands.
    * @param left the dividend
    * @param right the divisor
    * @return the remainder
    */
   static mod(left: NumericValue, right: NumericValue): NumericValue {
+    const remainder = Numeric.rem(left, right);
+    const remainderSign = Numeric.compare(remainder, 0n);
+    if (remainderSign === 0 || remainderSign < 0 === Numeric.compare(right, 0n) < 0) {
+      return remainder;
+    }
+
+    return Numeric.add(remainder, right);
+  }
+
+  /**
+   * Returns the remainder of truncating division, whose sign follows the
+   * dividend (Common Lisp's `rem`, JS `%`), preserving exactness for exact
+   * operands.
+   * @param left the dividend
+   * @param right the divisor
+   * @return the remainder
+   */
+  static rem(left: NumericValue, right: NumericValue): NumericValue {
     if (Numeric.eitherFloat(left, right)) {
       return Numeric.toFloat(left) % Numeric.toFloat(right);
     }

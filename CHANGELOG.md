@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed
+
+- **BREAKING: `nth` counts from 0**, as in Common Lisp and like `elt`:
+  `(nth 0 '(a b c))` answers `a` instead of `nil`. `(setf (nth n x) ...)`
+  and other uses of `nth` as a place, such as `incf`, follow. To migrate,
+  rewrite `(nth n x)` as `(nth (- n 1) x)`. (#114)
+- **BREAKING: `mod` is the remainder of floored division**, as in Common
+  Lisp, so its result takes the sign of the divisor: `(mod -1 8)` answers
+  `7` instead of `-1`. `//`, the other name of `mod`, follows. Results
+  change only when the operands have different signs. To keep the previous
+  result, rewrite `(mod a b)` and `(// a b)` as `(rem a b)`. (#114)
+- **BREAKING: `Numeric.mod` of the library API floors too**, matching the
+  Lisp `mod`. Use the new `Numeric.rem` for the previous result. `Cons#nth`
+  of the library API still counts from 1. (#114)
+
 ## [3.1.0] - 2026-12-11
 
 ### Added
