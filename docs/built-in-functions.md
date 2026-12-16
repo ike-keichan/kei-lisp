@@ -1927,8 +1927,14 @@ setf expanders; kei-lisp supports the fixed set of places above.
 
 ### setq
 
-**(setq X Y)**
-Functions to bind the value of Y to X.
+**(setq X1 Y1 X2 Y2 ... Xn Yn)**
+Special form that assigns the value of each Y to the variable X, and returns
+the last value. As in Common Lisp, it assigns to the innermost existing
+binding, so a function can update a variable outside it.
+
+**(kei-lisp specific behavior)** A variable with no binding is created in the
+current scope. Inside a function it disappears when the function returns,
+while Common Lisp would usually make it global.
 
 ```
 >> (setq a 10)
@@ -1944,6 +1950,12 @@ hello
 20
 >> a
 10
+>> (defun inc () (setq a (+ a 1)))
+inc
+>> (inc)
+11
+>> a
+11
 ```
 
 ### set-allq

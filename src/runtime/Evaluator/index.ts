@@ -2105,32 +2105,26 @@ export class Evaluator extends Object {
   }
 
   /**
-   * Implementation of the Lisp `setq` special form; assigns values in the local environment.
+   * Implementation of the Lisp `setq` special form. Assigns each value to the
+   * innermost existing binding of the symbol, as in Common Lisp. A symbol with
+   * no binding is bound in the current environment.
    * @param args the argument Cons containing alternating (symbol value) pairs
    * @return the last assigned value
    */
   setq(args: Cons): LispValue {
     let anObject: LispValue = Cons.nil;
-    const anIterator = args.loop();
-    const index = -1;
-
-    while (anIterator.hasNext()) {
-      if (!Cons.isSymbol(args.nth(index + 2))) {
-        throw new EvalError(notSymbol(args.car));
+    let current: LispValue = args;
+    while (Cons.isCons(current)) {
+      const key = current.car;
+      if (!Cons.isSymbol(key)) {
+        throw new EvalError(notSymbol(key));
       }
-      const key = anIterator.next() as InterpretedSymbol;
-
-      if (!anIterator.hasNext()) {
+      if (Cons.isNotCons(current.cdr)) {
         throw new EvalError(SIZES_DO_NOT_MATCH);
       }
-      anObject = Evaluator.eval(
-        anIterator.next(),
-        this.environment,
-        this.streamManager,
-        this.depth,
-        this.plugins,
-      );
-      this.environment.set(key, anObject);
+      anObject = this.evalSub((current.cdr as Cons).car);
+      this.writePlace(key, anObject);
+      current = (current.cdr as Cons).cdr;
     }
 
     return anObject;

@@ -53,6 +53,44 @@ describe('Evaluator', () => {
       interpreter.evalString('(setq x 2)');
       expect(Cons.toString(interpreter.evalString('x'))).toBe('2');
     });
+
+    it('assigns to a global variable from inside a function, as in Common Lisp', () => {
+      expect(evalStr('(progn (setq n 0) (defun inc () (setq n (+ n 1))) (inc) (inc) n)')).toBe('2');
+    });
+
+    it('assigns to the innermost binding and leaves the outer one alone', () => {
+      expect(evalStr('(progn (setq a 10) (let ((a 20)) (setq a 30)) a)')).toBe('10');
+      expect(evalStr('(let ((a 1)) (let ((b 2)) (setq a b)) a)')).toBe('2');
+    });
+
+    it('assigns to a parameter without touching a global of the same name', () => {
+      expect(evalStr('(progn (setq n 0) (defun f (n) (setq n 9)) (f 1) n)')).toBe('0');
+    });
+
+    it('updates the variable captured by a closure', () => {
+      expect(
+        evalStr(
+          '(progn (setq c (let ((n 0)) (lambda () (setq n (+ n 1))))) (apply c nil) (apply c nil))',
+        ),
+      ).toBe('2');
+    });
+
+    it('binds an unbound symbol in the current scope only', () => {
+      expect(() => evalStr('(progn (defun f () (setq fresh 1)) (f) fresh)')).toThrow(
+        'I could find no variable binding for fresh',
+      );
+    });
+
+    it('assigns pairs in order and returns the last value', () => {
+      expect(evalStr('(progn (setq x 1 y (+ x 1)) (list x y))')).toBe('(1 2)');
+      expect(evalStr('(setq x 1 y 2)')).toBe('2');
+    });
+
+    it('rejects a non-symbol in any pair and a missing value', () => {
+      expect(() => evalStr('(setq 1 2)')).toThrow('"1" is not symbol');
+      expect(() => evalStr('(setq x 1 2 3)')).toThrow('"2" is not symbol');
+      expect(() => evalStr('(setq x 1 y)')).toThrow('sizes do not match.');
+    });
   });
 
   describe('progn', () => {
