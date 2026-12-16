@@ -1785,7 +1785,7 @@ export class Applier extends Object {
         if (!Cons.isNumber(each)) {
           throw new EvalError(cannotApply('rem', each));
         }
-        result = Numeric.mod(result, each);
+        result = Numeric.rem(result, each);
       }
     } catch (error) {
       if (error instanceof RangeError) {
@@ -2376,7 +2376,8 @@ export class Applier extends Object {
   }
 
   /**
-   * Implementation of the Lisp `mod` / `//` function. Returns the remainder of dividing the arguments in sequence.
+   * Implementation of the Lisp `mod` / `//` function. Returns the remainder of
+   * floored division, whose sign follows the divisor, as in Common Lisp.
    * @param args the argument Cons containing the numbers
    * @return the modulo result
    */
@@ -2491,7 +2492,8 @@ export class Applier extends Object {
   }
 
   /**
-   * Implementation of the Lisp `nth` function. Returns the nth element of a list.
+   * Implementation of the Lisp `nth` function. Returns the element at
+   * the given 0-based index of a list, as in Common Lisp.
    * @param args the argument Cons containing the index and the list
    * @return the element at the given index
    */
@@ -2502,7 +2504,8 @@ export class Applier extends Object {
     }
     const aCons = args.nth(2) as Cons;
 
-    return aCons.nth(index);
+    // `Cons#nth` is 1-based.
+    return aCons.nth(index + 1);
   }
 
   /**

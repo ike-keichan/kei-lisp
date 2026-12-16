@@ -121,6 +121,33 @@ describe('Applier', () => {
 
     it('returns 0 when the dividend is divisible', () => {
       expect(evalStr('(mod 10 5)')).toBe('0');
+      expect(evalStr('(mod -8 8)')).toBe('0');
+      expect(evalStr('(mod 8 -8)')).toBe('0');
+    });
+
+    it('takes the sign of the divisor, as in Common Lisp', () => {
+      expect(evalStr('(mod -1 8)')).toBe('7');
+      expect(evalStr('(mod 1 -8)')).toBe('-7');
+      expect(evalStr('(mod -1 -8)')).toBe('-1');
+    });
+
+    it('floors rationals and floats too', () => {
+      expect(evalStr('(mod (/ -1 2) 2)')).toBe('3/2');
+      expect(evalStr('(mod -1.5 2)')).toBe('0.5');
+    });
+
+    it('applies each further divisor in turn', () => {
+      expect(evalStr('(mod 100 43 8)')).toBe('6');
+      expect(evalStr('(mod -1 8 -4)')).toBe('-1');
+    });
+
+    it('signals an error when dividing by zero', () => {
+      expect(() => evalStr('(mod 5 0)')).toThrow('division by zero');
+    });
+
+    it('is also available as //', () => {
+      expect(evalStr('(// 10 3)')).toBe('1');
+      expect(evalStr('(// -1 8)')).toBe('7');
     });
   });
 
@@ -958,12 +985,16 @@ describe('Applier', () => {
   });
 
   describe('nth (built-in)', () => {
-    it('returns the nth element of a list (1-based)', () => {
-      expect(evalStr('(nth 2 (list 10 20 30))')).toBe('20');
+    it('returns the element at the 0-based index, as in Common Lisp', () => {
+      expect(evalStr('(nth 0 (list 10 20 30))')).toBe('10');
+      expect(evalStr('(nth 2 (list 10 20 30))')).toBe('30');
     });
 
     it('returns nil when the index is out of range', () => {
+      expect(evalStr('(nth 2 (list 1 2))')).toBe('nil');
       expect(evalStr('(nth 99 (list 1 2))')).toBe('nil');
+      expect(evalStr('(nth -1 (list 1 2))')).toBe('nil');
+      expect(evalStr('(nth 0 nil)')).toBe('nil');
     });
   });
 

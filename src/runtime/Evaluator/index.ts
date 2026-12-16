@@ -871,7 +871,6 @@ export class Evaluator extends Object {
         return value;
       }
       case 'nth': {
-        // `nth` is 1-based in kei-lisp, matching the reader function.
         const index = this.evalSub(place.nth(2));
         const list = this.evalSub(place.nth(3));
         this.nthCell(list, index, 'nth').setCar(value);
@@ -894,9 +893,7 @@ export class Evaluator extends Object {
             throw error;
           }
         }
-        this.nthCell(list, Cons.isNumber(index) ? Numeric.add(index, 1n) : index, 'elt').setCar(
-          value,
-        );
+        this.nthCell(list, index, 'elt').setCar(value);
         return value;
       }
       case 'getf': {
@@ -954,19 +951,19 @@ export class Evaluator extends Object {
   }
 
   /**
-   * Returns the cell holding the element at the given 1-based position of a list.
+   * Returns the cell holding the element at the given 0-based position of a list.
    * @param list the list value
-   * @param position the 1-based position (as used by `nth`)
+   * @param position the 0-based position (as used by `nth` and `elt`)
    * @param operator the operator name used in error messages
    * @return the Cons cell whose car is the addressed element
    */
   nthCell(list: LispValue, position: LispValue, operator: string): Cons {
     const index = Numeric.toIndex(position);
-    if (index == null || index < 1) {
+    if (index == null || index < 0) {
       throw new EvalError(cannotApply(operator, position));
     }
     let current: LispValue = list;
-    let count = 1;
+    let count = 0;
     while (Cons.isCons(current)) {
       if (count >= index) {
         return current;
@@ -1113,9 +1110,13 @@ export class Evaluator extends Object {
     );
     for (const [index, field] of fields.entries()) {
       const accessorName = `${name.name}-${field.name}`;
-      const position = String(index + 2);
-      this.defineDerivedLambda(accessorName, `(lambda (anObject) (nth ${position} anObject))`);
-      this.rootTable().structAccessors.set(InterpretedSymbol.of(accessorName), index + 2);
+      // Position 0 holds the struct name.
+      const position = index + 1;
+      this.defineDerivedLambda(
+        accessorName,
+        `(lambda (anObject) (nth ${String(position)} anObject))`,
+      );
+      this.rootTable().structAccessors.set(InterpretedSymbol.of(accessorName), position);
     }
 
     return name;
