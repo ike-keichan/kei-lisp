@@ -11,6 +11,7 @@ import { KeiLispError } from '../../errors/KeiLispError/index.js';
 import { ParseError } from '../../errors/ParseError/index.js';
 import { cannotApply, noBinding, notSymbol, SIZES_DO_NOT_MATCH } from '../../constants/index.js';
 import { StreamManager } from '../StreamManager/index.js';
+import { SystemDefinition } from '../SystemDefinition/index.js';
 import { Table } from '../Table/index.js';
 import { TailCall } from '../TailCall/index.js';
 import { ThrowSignal } from '../ThrowSignal/index.js';
@@ -99,6 +100,7 @@ export class Evaluator extends Object {
         ['decf', 'decf'],
         ['defmacro', 'defmacro'],
         ['defstruct', 'defstruct'],
+        ['defsystem', 'defsystem'],
         ['defun', 'defun'],
         ['destructuring-bind', 'destructuringBind'],
         ['do', 'do_'],
@@ -1120,6 +1122,21 @@ export class Evaluator extends Object {
     }
 
     return name;
+  }
+
+  /**
+   * Implementation of the Lisp `defsystem` special form. Defines a system: a
+   * named set of Lisp source files loaded in dependency order by `load-system`.
+   * The files are found from the directory of the file being loaded.
+   * @param aCons the argument Cons containing the system name and the `:components` option
+   * @return the system name as written
+   */
+  defsystem(aCons: Cons): LispValue {
+    const root = this.rootTable();
+    const system = SystemDefinition.parse(aCons, root.loadDirectory);
+    root.systems.set(system.name, system.files);
+
+    return aCons.car;
   }
 
   /**

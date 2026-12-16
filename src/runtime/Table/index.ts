@@ -22,6 +22,16 @@ export class Table extends Map<unknown, LispValue> {
    * struct accessors usable as places. Only meaningful on the root table.
    */
   structAccessors: Map<unknown, number>;
+  /**
+   * File paths, in load order, of the systems defined by `defsystem`, keyed by
+   * system name. Only meaningful on the root table.
+   */
+  systems: Map<string, readonly string[]>;
+  /**
+   * Directory prefix of the file being loaded (empty when there is none), from
+   * which `defsystem` finds its files. Only meaningful on the root table.
+   */
+  loadDirectory: string;
 
   /**
    * Constructor.
@@ -33,6 +43,8 @@ export class Table extends Map<unknown, LispValue> {
     this.source = aTable;
     this.root = aTable == null;
     this.structAccessors = new Map();
+    this.systems = new Map();
+    this.loadDirectory = '';
   }
 
   /**

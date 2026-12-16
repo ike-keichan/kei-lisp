@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 
@@ -837,6 +837,123 @@ describe('Evaluator', () => {
 
     it('throws EvalError when the file does not exist', () => {
       expect(() => evalStr('(load "/nonexistent/path.lisp")')).toThrow('cannot read file');
+    });
+  });
+
+  describe('defsystem / load-system', () => {
+    const directory = mkdtempSync(path.join(tmpdir(), 'kei-lisp-system-'));
+    const write = (name: string, source: string): string => {
+      const file = path.join(directory, name);
+      mkdirSync(path.dirname(file), { recursive: true });
+      writeFileSync(file, source);
+      return file;
+    };
+
+    afterAll(() => {
+      rmSync(directory, { recursive: true, force: true });
+    });
+
+    it('defsystem returns the system name', () => {
+      expect(evalStr('(defsystem "app" :components ((:file "main")))')).toBe('app');
+    });
+
+    it('loads files after the files they depend on, from the directory of the definition', () => {
+      for (const name of ['main', 'lib/text', 'extra']) {
+        write(`${name}.lisp`, `(push "${name}" order)`);
+      }
+      const definition = write(
+        'app.lisp',
+        `(defsystem "app"
+           :components ((:file "main" :depends-on ("lib/text"))
+                        (:file "extra")
+                        (:file "lib/text")))`,
+      );
+      const interpreter = new LispInterpreter();
+      interpreter.evalString(`(progn (setq order nil) (load "${definition}"))`);
+      expect(Cons.toString(interpreter.evalString('(load-system "app")'))).toBe('t');
+      expect(Cons.toString(interpreter.evalString('(reverse order)'))).toBe(
+        '(lib/text main extra)',
+      );
+    });
+
+    it('accepts symbols as names', () => {
+      write('only.lisp', '(setq loaded 1)');
+      const definition = write(
+        'symbols.lisp',
+        '(defsystem symbols :components ((:file only)))\n(load-system (quote symbols))',
+      );
+      const interpreter = new LispInterpreter();
+      interpreter.evalString(`(load "${definition}")`);
+      expect(Cons.toString(interpreter.evalString('loaded'))).toBe('1');
+    });
+
+    it('loads every file again when called again', () => {
+      write('counter.lisp', '(incf counter)');
+      const definition = write('again.lisp', '(defsystem "again" :components ((:file "counter")))');
+      const interpreter = new LispInterpreter();
+      interpreter.evalString(`(progn (setq counter 0) (load "${definition}"))`);
+      interpreter.evalString('(progn (load-system "again") (load-system "again"))');
+      expect(Cons.toString(interpreter.evalString('counter'))).toBe('2');
+    });
+
+    it('keeps the directory of the definition after a nested load', () => {
+      const nested = write('nested/inner.lisp', '(setq inner 1)');
+      write('sibling.lisp', '(setq sibling 2)');
+      const definition = write(
+        'outer.lisp',
+        `(load "${nested}")\n(defsystem "outer" :components ((:file "sibling")))`,
+      );
+      const interpreter = new LispInterpreter();
+      interpreter.evalString(`(load "${definition}")`);
+      interpreter.evalString('(load-system "outer")');
+      expect(Cons.toString(interpreter.evalString('sibling'))).toBe('2');
+    });
+
+    it('resets the directory when a loaded file signals an error', () => {
+      const broken = write('broken.lisp', '(error "boom")');
+      const interpreter = new LispInterpreter();
+      expect(() => interpreter.evalString(`(load "${broken}")`)).toThrow('boom');
+      interpreter.evalString('(defsystem "late" :components ((:file "kei-lisp-missing")))');
+      expect(() => interpreter.evalString('(load-system "late")')).toThrow(
+        'load-system: cannot read file "kei-lisp-missing.lisp"',
+      );
+    });
+
+    it.each([
+      ['(:file "a" :depends-on ("b"))', 'file "a" depends on unknown file "b"'],
+      ['(:file "a") (:file "a")', 'file "a" is listed more than once'],
+      ['(:file "a" :depends-on ("a"))', 'circular dependency: a -> a'],
+      [
+        '(:file "x" :depends-on ("a")) (:file "a" :depends-on ("b")) (:file "b" :depends-on ("a"))',
+        'circular dependency: a -> b -> a',
+      ],
+      ['(:module "a")', 'component "(:module a)" is not supported'],
+      ['"a"', 'component "a" is not supported'],
+      ['(:file)', 'component "(:file)" is not supported'],
+      ['(:file 1)', '"1" is not a name'],
+      ['(:file "a" :if-feature x)', 'option ":if-feature" is not supported'],
+      ['(:file "a" :depends-on "b")', '"b" is not a list'],
+      ['(:file "a" :depends-on)', 'option ":depends-on" has no value'],
+    ])('defsystem rejects the components %s', (components, message) => {
+      expect(() => evalStr(`(defsystem "app" :components (${components}))`)).toThrow(
+        `defsystem: ${message}`,
+      );
+    });
+
+    it('defsystem rejects unsupported and repeated options', () => {
+      expect(() => evalStr('(defsystem "app" :depends-on ("lib"))')).toThrow(
+        'defsystem: option ":depends-on" is not supported',
+      );
+      expect(() => evalStr('(defsystem "app" :components () :components ())')).toThrow(
+        'defsystem: option ":components" is given more than once',
+      );
+    });
+
+    it('load-system rejects an unknown system and a non-name', () => {
+      expect(() => evalStr('(load-system "nothing")')).toThrow(
+        'load-system: system "nothing" is not defined',
+      );
+      expect(() => evalStr('(load-system 1)')).toThrow('Can not apply "load-system" to "1"');
     });
   });
 
