@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [4.0.0] - 2026-12-16
+
 ### Added
 
 - **`defsystem` and `load-system`.** `defsystem` names a set of Lisp source
@@ -33,6 +35,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **BREAKING: `Numeric.mod` of the library API floors too**, matching the
   Lisp `mod`. Use the new `Numeric.rem` for the previous result. `Cons#nth`
   of the library API still counts from 1. (#114)
+- **Dependency updates.** Built with these updates:
+
+  <!-- cspell:disable -->
+
+  - chore(deps-dev): npm-run-all を npm-run-all2 に替え、警告の出ている間接的な依存を上げる (#113)
+
+  <!-- cspell:enable -->
 
 ## [3.1.0] - 2026-12-11
 
