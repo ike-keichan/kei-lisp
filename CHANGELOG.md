@@ -25,6 +25,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `7` instead of `-1`. `//`, the other name of `mod`, follows. Results
   change only when the operands have different signs. To keep the previous
   result, rewrite `(mod a b)` and `(// a b)` as `(rem a b)`. (#114)
+- **BREAKING: `setq` assigns to an existing variable outside the current
+  scope**, as in Common Lisp and like `setf`. It used to create a new
+  variable in the current scope, so `(defun inc () (setq n (+ n 1)))` never
+  changed a global `n`. To keep a variable local to a function, bind it with
+  `let`. (#119)
 - **BREAKING: `Numeric.mod` of the library API floors too**, matching the
   Lisp `mod`. Use the new `Numeric.rem` for the previous result. `Cons#nth`
   of the library API still counts from 1. (#114)
