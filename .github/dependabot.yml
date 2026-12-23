@@ -3,8 +3,12 @@ version: 2
 updates:
   - package-ecosystem: npm
     directory: /
+    # 毎週月曜の 9:00（日本時間）に確かめる。
     schedule:
       interval: weekly
+      day: monday
+      time: '09:00'
+      timezone: Asia/Tokyo
     open-pull-requests-limit: 5
     # 実行用の更新は fix(deps)、開発用の更新は chore(deps-dev) にする。
     # fix は「使う人に届く変更で、リリースが要る」、chore は「届かない変更で、リリースは要らない」を表す。
@@ -31,8 +35,12 @@ updates:
 
   - package-ecosystem: github-actions
     directory: /
+    # 毎週月曜の 9:00（日本時間）に確かめる。
     schedule:
       interval: weekly
+      day: monday
+      time: '09:00'
+      timezone: Asia/Tokyo
     open-pull-requests-limit: 5
     # GitHub Actions の更新は、使う人に届かないので chore(deps) にする。
     commit-message:
